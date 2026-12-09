@@ -31,7 +31,7 @@ struct AccountFormView: View {
                         .lineLimit(3...6)
                 }
                 Section {
-                    Text("本工具只在本地管理账号元数据，不会登录剪映，也不会保存平台密码。")
+                    Text("本地只保存账号昵称等元数据。可在「官方登录」页打开剪映官方网页自行登录；每个账号使用独立网页存储。本应用不保存平台密码，也不会用非官方接口拉取数据。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

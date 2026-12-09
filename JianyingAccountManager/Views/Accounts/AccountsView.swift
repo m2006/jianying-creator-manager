@@ -7,6 +7,7 @@ struct AccountsView: View {
     @State private var showingForm = false
     @State private var editingAccount: Account?
     @State private var showArchived = false
+    @State private var webSessionAccountID: UUID?
 
     private var visible: [Account] {
         accounts.filter { showArchived || $0.status != .archived }
@@ -20,44 +21,68 @@ struct AccountsView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if visible.isEmpty {
-                    EmptyStateView(
-                        title: "暂无账号",
-                        systemImage: "person.2",
-                        message: "添加剪映模板创作者账号后，可在本地记录收益与流量。不会保存平台密码。",
-                        actionTitle: "添加账号",
-                        action: { showingForm = true }
-                    )
-                } else {
-                    List {
-                        ForEach(grouped, id: \.0) { group, items in
-                            Section(group) {
-                                ForEach(items) { account in
-                                    NavigationLink {
-                                        AccountDetailView(account: account)
-                                    } label: {
-                                        accountRow(account)
-                                    }
-                                    .swipeActions(edge: .trailing) {
-                                        Button("编辑") { editingAccount = account }
-                                            .tint(.blue)
-                                        if account.status != .archived {
-                                            Button("归档") {
-                                                account.status = .archived
-                                                account.updatedAt = Date()
+            ZStack {
+                GlassBackground()
+                Group {
+                    if visible.isEmpty {
+                        EmptyStateView(
+                            title: "暂无账号",
+                            systemImage: "person.2",
+                            message: "添加剪映模板创作者账号后，可分别打开官方网页登录，并在本地记录收益与流量。不会保存平台密码。",
+                            actionTitle: "添加账号",
+                            action: { showingForm = true }
+                        )
+                    } else {
+                        List {
+                            Section {
+                                Text("每个账号可打开独立的剪映官方网页会话；收益与流量仍需手动录入，不会自动同步。")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .listRowBackground(Color.clear)
+                            }
+
+                            ForEach(grouped, id: \.0) { group, items in
+                                Section(group) {
+                                    ForEach(items, id: \.uuid) { account in
+                                        NavigationLink {
+                                            AccountDetailView(account: account)
+                                        } label: {
+                                            accountRow(account)
+                                        }
+                                        .listRowBackground(
+                                            GlassRowBackground(cornerRadius: 14)
+                                                .padding(.vertical, 2)
+                                        )
+                                        .swipeActions(edge: .leading) {
+                                            Button {
+                                                webSessionAccountID = account.uuid
+                                            } label: {
+                                                Label("官方登录", systemImage: "globe")
                                             }
-                                            .tint(.orange)
+                                            .tint(.cyan)
+                                        }
+                                        .swipeActions(edge: .trailing) {
+                                            Button("编辑") { editingAccount = account }
+                                                .tint(.blue)
+                                            if account.status != .archived {
+                                                Button("归档") {
+                                                    account.status = .archived
+                                                    account.updatedAt = Date()
+                                                }
+                                                .tint(.orange)
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
+                        .scrollContentBackground(.hidden)
+                        .listStyle(.insetGrouped)
                     }
-                    .listStyle(.insetGrouped)
                 }
             }
             .navigationTitle("账号")
+            .compatibleGlassToolbar()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Toggle(isOn: $showArchived) {
@@ -78,6 +103,14 @@ struct AccountsView: View {
             .sheet(item: $editingAccount) { account in
                 AccountFormView(account: account)
             }
+            .sheet(item: Binding(
+                get: {
+                    webSessionAccountID.map { WebSessionSheet(id: $0) }
+                },
+                set: { webSessionAccountID = $0?.id }
+            )) { item in
+                AccountWebSessionView(initialAccountID: item.id, startAtLogin: true)
+            }
         }
     }
 
@@ -94,6 +127,9 @@ struct AccountsView: View {
                     .foregroundStyle(statusColor(account.status))
             }
             Spacer()
+            Image(systemName: "globe")
+                .font(.caption)
+                .foregroundStyle(.cyan.opacity(0.8))
             Image(systemName: "chevron.right")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
@@ -107,4 +143,8 @@ struct AccountsView: View {
         case .archived: return .secondary
         }
     }
+}
+
+private struct WebSessionSheet: Identifiable {
+    let id: UUID
 }

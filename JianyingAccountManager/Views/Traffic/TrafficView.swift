@@ -35,81 +35,93 @@ struct TrafficView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    Picker("时间", selection: $range) {
-                        ForEach(DateRangePreset.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    Picker("账号", selection: $filterAccountID) {
-                        Text("全部账号").tag(UUID?.none)
-                        ForEach(accounts) { a in
-                            Text(a.nickname).tag(Optional(a.uuid))
+            ZStack {
+                GlassBackground()
+                List {
+                    Section {
+                        Picker("时间", selection: $range) {
+                            ForEach(DateRangePreset.allCases) { Text($0.label).tag($0) }
                         }
-                    }
-                }
-
-                Section("汇总") {
-                    LabeledContent("播放", value: Formatters.count(totalPlays))
-                    LabeledContent("点赞", value: Formatters.count(totalLikes))
-                    LabeledContent("粉丝净增", value: "\(totalFollowers)")
-                }
-
-                if !playsByDay.isEmpty {
-                    Section("播放趋势") {
-                        Chart(playsByDay, id: \.0) { item in
-                            BarMark(
-                                x: .value("日期", item.0, unit: .day),
-                                y: .value("播放", item.1)
-                            )
-                            .foregroundStyle(.blue.gradient)
-                        }
-                        .frame(height: 180)
-                        .chartXAxis {
-                            AxisMarks(values: .automatic(desiredCount: 5)) { _ in
-                                AxisValueLabel(format: .dateTime.month().day())
+                        .pickerStyle(.segmented)
+                        Picker("账号", selection: $filterAccountID) {
+                            Text("全部账号").tag(UUID?.none)
+                            ForEach(accounts, id: \.uuid) { a in
+                                Text(a.nickname).tag(Optional(a.uuid))
                             }
                         }
-                    }
-                }
-
-                Section("明细") {
-                    if filtered.isEmpty {
-                        Text("暂无流量。可从剪映模板数据页查看后，在此按日录入。")
+                        Text("以下为本地手动录入，不会从官方网页自动同步。")
+                            .font(.caption)
                             .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(filtered) { t in
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text(t.account?.nickname ?? "未关联")
-                                        .fontWeight(.medium)
-                                    if t.isSample { SampleBadge() }
-                                    Spacer()
-                                    Text(Formatters.fullDay.string(from: t.date))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                HStack(spacing: 12) {
-                                    Label(Formatters.count(t.plays), systemImage: "play.fill")
-                                    Label(Formatters.count(t.likes), systemImage: "heart.fill")
-                                    Label("\(t.comments)", systemImage: "bubble.right.fill")
-                                    Label(t.followersDelta >= 0 ? "+\(t.followersDelta)" : "\(t.followersDelta)",
-                                          systemImage: "person.badge.plus")
-                                }
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                    }
+                    .listRowBackground(glassRow)
+
+                    Section("汇总") {
+                        LabeledContent("播放", value: Formatters.count(totalPlays))
+                        LabeledContent("点赞", value: Formatters.count(totalLikes))
+                        LabeledContent("粉丝净增", value: "\(totalFollowers)")
+                    }
+                    .listRowBackground(glassRow)
+
+                    if !playsByDay.isEmpty {
+                        Section("播放趋势") {
+                            Chart(playsByDay, id: \.0) { item in
+                                BarMark(
+                                    x: .value("日期", item.0, unit: .day),
+                                    y: .value("播放", item.1)
+                                )
+                                .foregroundStyle(Color.cyan.gradient)
                             }
-                            .swipeActions {
-                                Button(role: .destructive) {
-                                    modelContext.delete(t)
-                                    try? modelContext.save()
-                                } label: { Text("删除") }
+                            .frame(height: 180)
+                            .chartXAxis {
+                                AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                                    AxisValueLabel(format: .dateTime.month().day())
+                                }
+                            }
+                        }
+                        .listRowBackground(glassRow)
+                    }
+
+                    Section("明细") {
+                        if filtered.isEmpty {
+                            Text("暂无流量。可在「官方登录」查看模板数据后，在此按日录入。")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(filtered, id: \.uuid) { t in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        Text(t.account?.nickname ?? "未关联")
+                                            .fontWeight(.medium)
+                                        if t.isSample { SampleBadge() }
+                                        Spacer()
+                                        Text(Formatters.fullDay.string(from: t.date))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    HStack(spacing: 12) {
+                                        Label(Formatters.count(t.plays), systemImage: "play.fill")
+                                        Label(Formatters.count(t.likes), systemImage: "heart.fill")
+                                        Label("\(t.comments)", systemImage: "bubble.right.fill")
+                                        Label(t.followersDelta >= 0 ? "+\(t.followersDelta)" : "\(t.followersDelta)",
+                                              systemImage: "person.badge.plus")
+                                    }
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                }
+                                .swipeActions {
+                                    Button(role: .destructive) {
+                                        modelContext.delete(t)
+                                        try? modelContext.save()
+                                    } label: { Text("删除") }
+                                }
                             }
                         }
                     }
+                    .listRowBackground(glassRow)
                 }
+                .scrollContentBackground(.hidden)
             }
             .navigationTitle("流量")
+            .compatibleGlassToolbar()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingForm = true } label: {
@@ -122,5 +134,9 @@ struct TrafficView: View {
                 TrafficFormView()
             }
         }
+    }
+
+    private var glassRow: some View {
+        GlassRowBackground(cornerRadius: 12)
     }
 }

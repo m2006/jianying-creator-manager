@@ -9,6 +9,7 @@ struct OverviewView: View {
     @Query(sort: \TrafficRecord.date, order: .reverse) private var traffics: [TrafficRecord]
 
     @State private var range: DateRangePreset = .month
+    @State private var showingSettings = false
 
     private var interval: DateInterval { range.interval() }
 
@@ -55,67 +56,88 @@ struct OverviewView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    sampleBanner
-                    Picker("时间范围", selection: $range) {
-                        ForEach(DateRangePreset.allCases) { preset in
-                            Text(preset.label).tag(preset)
+            ZStack {
+                GlassBackground()
+                ScrollView {
+                    VStack(spacing: 16) {
+                        sampleBanner
+                        Picker("时间范围", selection: $range) {
+                            ForEach(DateRangePreset.allCases) { preset in
+                                Text(preset.label).tag(preset)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+
+                        LiquidGlassCluster(spacing: 12) {
+                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                                StatCard(
+                                    title: "收益合计",
+                                    value: Formatters.money(totalRevenue),
+                                    subtitle: range.label + " · 本地录入",
+                                    systemImage: "yensign.circle.fill",
+                                    tint: .green
+                                )
+                                StatCard(
+                                    title: "播放合计",
+                                    value: Formatters.count(totalPlays),
+                                    subtitle: range.label + " · 本地录入",
+                                    systemImage: "play.circle.fill",
+                                    tint: .cyan
+                                )
+                                StatCard(
+                                    title: "运营中账号",
+                                    value: "\(activeCount)",
+                                    subtitle: "共 \(accounts.count) 个",
+                                    systemImage: "person.2.fill",
+                                    tint: .purple
+                                )
+                                StatCard(
+                                    title: "收益条数",
+                                    value: "\(filteredRevenues.count)",
+                                    subtitle: "本区间录入",
+                                    systemImage: "list.bullet.rectangle",
+                                    tint: .orange
+                                )
+                            }
+                        }
+
+                        if !playsByDay.isEmpty {
+                            chartSection
+                        }
+
+                        if !revenueByAccount.isEmpty {
+                            rankSection
+                        }
+
+                        if accounts.isEmpty {
+                            EmptyStateView(
+                                title: "还没有账号",
+                                systemImage: "person.crop.circle.badge.plus",
+                                message: "先到「账号」页添加剪映模板创作者账号，再用「官方登录」打开官方网页，并手动录入收益和流量。"
+                            )
+                            .frame(minHeight: 200)
+                            .glassCard()
                         }
                     }
-                    .pickerStyle(.segmented)
-
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        StatCard(
-                            title: "收益合计",
-                            value: Formatters.money(totalRevenue),
-                            subtitle: range.label,
-                            systemImage: "yensign.circle.fill",
-                            tint: .green
-                        )
-                        StatCard(
-                            title: "播放合计",
-                            value: Formatters.count(totalPlays),
-                            subtitle: range.label,
-                            systemImage: "play.circle.fill",
-                            tint: .blue
-                        )
-                        StatCard(
-                            title: "运营中账号",
-                            value: "\(activeCount)",
-                            subtitle: "共 \(accounts.count) 个",
-                            systemImage: "person.2.fill",
-                            tint: .purple
-                        )
-                        StatCard(
-                            title: "收益条数",
-                            value: "\(filteredRevenues.count)",
-                            subtitle: "本区间录入",
-                            systemImage: "list.bullet.rectangle",
-                            tint: .orange
-                        )
-                    }
-
-                    if !playsByDay.isEmpty {
-                        chartSection
-                    }
-
-                    if !revenueByAccount.isEmpty {
-                        rankSection
-                    }
-
-                    if accounts.isEmpty {
-                        EmptyStateView(
-                            title: "还没有账号",
-                            systemImage: "person.crop.circle.badge.plus",
-                            message: "先到「账号」页添加剪映模板创作者账号，再录入收益和流量。"
-                        )
-                        .frame(minHeight: 200)
-                    }
+                    .padding()
+                    .padding(.bottom, 24)
                 }
-                .padding()
             }
             .navigationTitle("总览")
+            .compatibleGlassToolbar()
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showingSettings = true
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                    }
+                    .accessibilityLabel("设置")
+                }
+            }
+            .sheet(isPresented: $showingSettings) {
+                SettingsView()
+            }
             .onAppear {
                 SampleDataSeeder.seedIfNeeded(context: modelContext)
             }
@@ -127,13 +149,13 @@ struct OverviewView: View {
         if accounts.contains(where: \.isSample) {
             HStack(spacing: 8) {
                 Image(systemName: "info.circle.fill")
-                Text("当前含【示例】数据，可在「设置」清除。数据均为本地手动录入，不会登录剪映。")
+                Text("当前含【示例】数据，可在「设置」清除。可用「官方登录」打开剪映官方网页；图表数据仍为本地手动录入，不会自动同步。")
                     .font(.caption)
             }
             .foregroundStyle(.orange)
-            .padding(10)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            .liquidGlassSurface(cornerRadius: 14)
         }
     }
 
@@ -147,11 +169,18 @@ struct OverviewView: View {
                     y: .value("播放", item.1)
                 )
                 .interpolationMethod(.catmullRom)
+                .foregroundStyle(Color.cyan)
                 AreaMark(
                     x: .value("日期", item.0),
                     y: .value("播放", item.1)
                 )
-                .foregroundStyle(.blue.opacity(0.12))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [Color.cyan.opacity(0.28), Color.cyan.opacity(0.02)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
             }
             .frame(height: 180)
             .chartXAxis {
@@ -161,8 +190,7 @@ struct OverviewView: View {
                 }
             }
         }
-        .padding()
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .glassCard()
     }
 
     private var rankSection: some View {
@@ -178,7 +206,6 @@ struct OverviewView: View {
                 )
             }
         }
-        .padding()
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .glassCard()
     }
 }

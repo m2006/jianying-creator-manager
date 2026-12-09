@@ -1,18 +1,20 @@
 # 剪映模板创作者管家
 
-原生 iOS（SwiftUI + SwiftData）本地工具：聚合管理多个**剪映模板创作者**账号的收益与流量。
+原生 iOS（SwiftUI + SwiftData + WKWebView）本地工具：管理多个**剪映模板创作者**账号，支持在**官方网页**中自行登录，并在本地手动记录收益与流量。
 
-> 数据全部由你在剪映创作者后台查看后，**手动录入**或导出 CSV 备份。  
-> **不会登录剪映，不会调用非官方接口，不保存平台密码。**
+> - **官方登录**：应用内 WKWebView 打开 [剪映官方站](https://www.capcut.cn/)，由你在官方页面登录。  
+> - **分账号会话**：每个本地账号使用独立的 `WKWebsiteDataStore(forIdentifier:)`（iOS 17+），Cookie 互不共享。  
+> - **不做自动同步**：不注入脚本读取收益/流量，不调用非官方接口，不保存平台密码。图表数据仍为本地手动录入。
 
 ## 功能
 
+- **官方登录**：Tab「官方登录」+ 账号页左滑 / 详情入口；账号切换器切换独立网页会话
 - **账号**：添加 / 编辑 / 归档；昵称、分组、状态、备注
-- **收益**：按账号与日期录入金额与类型（模板分成、创作激励、打赏、商单等）；汇总与按账号对比
-- **流量**：按日记录播放 / 点赞 / 评论 / 分享 / 粉丝增减；趋势图
-- **总览**：今日 / 本周 / 本月收益与流量、账号排行
+- **收益**：按账号与日期录入金额与类型；汇总与对比（本地）
+- **流量**：按日记录播放 / 点赞 / 评论 / 分享 / 粉丝增减；趋势图（本地）
+- **总览**：区间汇总与排行
 - **导出**：设置页导出 CSV
-- **示例数据**：首次打开自动写入【示例】数据，可在设置中清除
+- **界面**：iOS 26 原生液态玻璃。卡片、列表行、账号切换条使用 SwiftUI `glassEffect`，总览统计卡片包在 `GlassEffectContainer` 里，空状态按钮使用 `.glassProminent`。系统 Tab 栏 / 导航栏不再被自定义材质背景覆盖。iOS 17–25 运行时用 `#available(iOS 26, *)` 回退到 Material 近似。打包工作流优先选择 macos-15 上最新的 **Xcode 26+**（例如 `/Applications/Xcode_26.3.app`，iOS 26 SDK），没有 26+ 时才回退 `/Applications/Xcode.app`（Xcode 16.4 / iOS 18.5 SDK，无法编译 `glassEffect`）。
 
 最低系统：**iOS 17+**
 
@@ -20,8 +22,12 @@
 
 ```
 jianying-account-manager/
-  project.yml                 # XcodeGen 工程描述
-  JianyingAccountManager/     # SwiftUI 源码
+  project.yml
+  JianyingAccountManager/
+    Theme/GlassStyle.swift
+    Views/Web/OfficialWebView.swift
+    Views/Web/AccountWebSessionView.swift
+    ...
   .github/workflows/build-ipa.yml
 ```
 
@@ -36,45 +42,13 @@ open JianyingAccountManager.xcodeproj
 
 ## 用 GitHub Actions 打未签名 IPA
 
-本仓库已带 workflow。把工程推到任意 GitHub 仓库后：
+私有仓库示例：`https://github.com/m2006/jianying-creator-manager`
 
-1. 打开仓库 **Actions → Build Unsigned IPA → Run workflow**
-2. 等待 macOS runner 完成
-3. 在该次运行页下载 artifact：`jianying-creator-manager-unsigned-ipa`
-4. 用你手机上的**自签工具**对 IPA 签名后安装
+1. 将本目录源码推到该仓库（或任意 GitHub 仓库）
+2. **Actions → Build Unsigned IPA → Run workflow**
+3. 下载 artifact：`jianying-creator-manager-unsigned-ipa`
+4. 用手机自签工具签名安装
 
-要点：
+## 说明
 
-- `CODE_SIGNING_ALLOWED=NO`，产出**未签名** IPA
-- 公开仓库使用 GitHub 自带 macOS 分钟额度通常免费；私有仓会消耗额度
-- Linux / 本环境无法本地编译 iOS，**当前并未附带现成 IPA**
-
-### 手动等价命令（在 macOS + Xcode 上）
-
-```bash
-xcodegen generate
-xcodebuild \
-  -project JianyingAccountManager.xcodeproj \
-  -scheme JianyingAccountManager \
-  -configuration Release \
-  -sdk iphoneos \
-  -derivedDataPath build/DerivedData \
-  CODE_SIGNING_ALLOWED=NO \
-  CODE_SIGNING_REQUIRED=NO \
-  CODE_SIGN_IDENTITY="" \
-  build
-mkdir -p build/Payload
-cp -R build/DerivedData/Build/Products/Release-iphoneos/*.app build/Payload/
-cd build && zip -r 剪映模板创作者管家-unsigned.ipa Payload
-```
-
-## 参考项目（仅信息架构 / 图表，无爬取逻辑）
-
-- [hatimhtm/adpulse-ios](https://github.com/hatimhtm/adpulse-ios) — SwiftUI + Swift Charts + SwiftData 分析看板
-- [algebra2boy/EasiCash](https://github.com/algebra2boy/EasiCash) — Tab 式收益 / 分析本地应用
-- [Kolomaster68/mint-leaf](https://github.com/Kolomaster68/mint-leaf) — 多账号 + SwiftData + CSV
-- [imflawlezz/purseful-ios](https://github.com/imflawlezz/purseful-ios) — 纯本地记账与导出
-
-## 许可
-
-供个人学习与自用。剪映为字节跳动产品商标，本工具为第三方本地管理辅助，与官方无关。
+剪映为字节跳动产品商标，本工具为第三方本地管理辅助，与官方无关。

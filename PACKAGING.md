@@ -1,25 +1,18 @@
 # 如何打出未签名 IPA
 
-当前仓库**尚未**包含 IPA（本机构建环境是 Linux，无法运行 Xcode）。
+源码已按「官方网页登录 + iOS 26 原生液态玻璃」更新。本机构建环境是 Linux，无法本地跑 Xcode；请用 GitHub Actions。
 
-## 推荐：GitHub Actions
+## 推荐：推到已有私有仓再跑 Actions
 
-1. 新建一个空的 GitHub 仓库（可用公开仓以节省 macOS 分钟额度）
-2. 把本目录内容推上去：
-   ```bash
-   cd /workspace/jianying-account-manager
-   git init
-   git add .
-   git commit -m "剪映模板创作者管家初始工程"
-   git remote add origin <你的仓库 URL>
-   git push -u origin main
-   ```
-3. 打开 GitHub → Actions → **Build Unsigned IPA** → **Run workflow**
-4. 跑完后下载 artifact `jianying-creator-manager-unsigned-ipa`
-5. 用手机自签工具签名安装
+仓库：`https://github.com/m2006/jianying-creator-manager`
 
-Workflow 会：安装 XcodeGen → 生成 `.xcodeproj` → `xcodebuild`（`CODE_SIGNING_ALLOWED=NO`，`iphoneos`）→ 把 `.app` 放进 `Payload` 再 zip 成 `.ipa`。
+1. 把 `/workspace/jianying-account-manager` 内容推上去（不要用本执行器直接 push / 浏览器）
+2. GitHub → Actions → **Build Unsigned IPA** → **Run workflow**
+3. 下载 artifact `jianying-creator-manager-unsigned-ipa`
+4. 用手机自签工具签名安装
 
-## 有 Mac 时本地打
+Workflow：安装 XcodeGen → 生成 `.xcodeproj` → `xcodebuild`（`CODE_SIGNING_ALLOWED=NO`，`iphoneos`）→ IPA。
 
-见 `README.md` 中的手动命令。
+Xcode 选择：Select Xcode 步骤优先使用 `/Applications` 下最新的 `Xcode_26*.app` 或更新的 26+ 版本（macos-15 上例如 `/Applications/Xcode_26.3.app`，带 iOS 26 SDK），这样可以编译 `glassEffect`、`GlassEffectContainer` 和玻璃按钮样式。只有找不到 26+ 时才回退到 `/Applications/Xcode.app`（Xcode 16.4，iphoneos SDK 18.5），那种情况下原生液态玻璃 API 无法编译。
+
+仍是未签名的 iphoneos 设备构建（`CODE_SIGNING_ALLOWED=NO`）。最低系统 iOS 17；在 iOS 26 上显示原生液态玻璃，在 iOS 17–25 上显示 Material 回退。

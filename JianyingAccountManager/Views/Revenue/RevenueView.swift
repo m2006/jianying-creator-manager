@@ -37,95 +37,108 @@ struct RevenueView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    Picker("时间", selection: $range) {
-                        ForEach(DateRangePreset.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    Picker("账号", selection: $filterAccountID) {
-                        Text("全部账号").tag(UUID?.none)
-                        ForEach(accounts) { a in
-                            Text(a.nickname).tag(Optional(a.uuid))
+            ZStack {
+                GlassBackground()
+                List {
+                    Section {
+                        Picker("时间", selection: $range) {
+                            ForEach(DateRangePreset.allCases) { Text($0.label).tag($0) }
                         }
-                    }
-                }
-
-                Section {
-                    HStack {
-                        Text("合计")
-                        Spacer()
-                        Text(Formatters.money(total))
-                            .font(.title3.bold())
-                            .foregroundStyle(.green)
-                    }
-                }
-
-                if !byType.isEmpty {
-                    Section("按类型") {
-                        Chart(byType, id: \.0) { item in
-                            SectorMark(
-                                angle: .value("金额", item.1),
-                                innerRadius: .ratio(0.5),
-                                angularInset: 1.5
-                            )
-                            .foregroundStyle(by: .value("类型", item.0.label))
-                        }
-                        .frame(height: 180)
-                        ForEach(byType, id: \.0) { item in
-                            HStack {
-                                Text(item.0.label)
-                                Spacer()
-                                Text(Formatters.money(item.1))
+                        .pickerStyle(.segmented)
+                        Picker("账号", selection: $filterAccountID) {
+                            Text("全部账号").tag(UUID?.none)
+                            ForEach(accounts, id: \.uuid) { a in
+                                Text(a.nickname).tag(Optional(a.uuid))
                             }
                         }
-                    }
-                }
-
-                if !byAccount.isEmpty {
-                    Section("按账号对比") {
-                        Chart(byAccount, id: \.0) { item in
-                            BarMark(
-                                x: .value("金额", item.1),
-                                y: .value("账号", item.0)
-                            )
-                            .foregroundStyle(.green.gradient)
-                        }
-                        .frame(height: CGFloat(max(120, byAccount.count * 36)))
-                    }
-                }
-
-                Section("明细") {
-                    if filtered.isEmpty {
-                        Text("暂无收益。可从剪映创作者后台查看后，在此手动录入。")
+                        Text("以下为本地手动录入，不会从官方网页自动同步。")
+                            .font(.caption)
                             .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(filtered) { r in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack(spacing: 6) {
-                                        Text(r.type.label)
-                                        if r.isSample { SampleBadge() }
-                                    }
-                                    Text("\(r.account?.nickname ?? "未关联") · \(Formatters.fullDay.string(from: r.date))")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(Formatters.money(r.amount))
-                                    .fontWeight(.semibold)
+                    }
+                    .listRowBackground(glassRow)
+
+                    Section {
+                        HStack {
+                            Text("合计")
+                            Spacer()
+                            Text(Formatters.money(total))
+                                .font(.title3.bold())
+                                .foregroundStyle(.green)
+                        }
+                    }
+                    .listRowBackground(glassRow)
+
+                    if !byType.isEmpty {
+                        Section("按类型") {
+                            Chart(byType, id: \.0) { item in
+                                SectorMark(
+                                    angle: .value("金额", item.1),
+                                    innerRadius: .ratio(0.5),
+                                    angularInset: 1.5
+                                )
+                                .foregroundStyle(by: .value("类型", item.0.label))
                             }
-                            .swipeActions {
-                                Button(role: .destructive) {
-                                    modelContext.delete(r)
-                                    try? modelContext.save()
-                                } label: { Text("删除") }
+                            .frame(height: 180)
+                            ForEach(byType, id: \.0) { item in
+                                HStack {
+                                    Text(item.0.label)
+                                    Spacer()
+                                    Text(Formatters.money(item.1))
+                                }
+                            }
+                        }
+                        .listRowBackground(glassRow)
+                    }
+
+                    if !byAccount.isEmpty {
+                        Section("按账号对比") {
+                            Chart(byAccount, id: \.0) { item in
+                                BarMark(
+                                    x: .value("金额", item.1),
+                                    y: .value("账号", item.0)
+                                )
+                                .foregroundStyle(.green.gradient)
+                            }
+                            .frame(height: CGFloat(max(120, byAccount.count * 36)))
+                        }
+                        .listRowBackground(glassRow)
+                    }
+
+                    Section("明细") {
+                        if filtered.isEmpty {
+                            Text("暂无收益。可在「官方登录」查看创作者后台后，回到这里手动录入。")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(filtered, id: \.uuid) { r in
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack(spacing: 6) {
+                                            Text(r.type.label)
+                                            if r.isSample { SampleBadge() }
+                                        }
+                                        Text("\(r.account?.nickname ?? "未关联") · \(Formatters.fullDay.string(from: r.date))")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text(Formatters.money(r.amount))
+                                        .fontWeight(.semibold)
+                                }
+                                .swipeActions {
+                                    Button(role: .destructive) {
+                                        modelContext.delete(r)
+                                        try? modelContext.save()
+                                    } label: { Text("删除") }
+                                }
                             }
                         }
                     }
+                    .listRowBackground(glassRow)
                 }
+                .scrollContentBackground(.hidden)
             }
             .navigationTitle("收益")
+            .compatibleGlassToolbar()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingForm = true } label: {
@@ -138,5 +151,9 @@ struct RevenueView: View {
                 RevenueFormView()
             }
         }
+    }
+
+    private var glassRow: some View {
+        GlassRowBackground(cornerRadius: 12)
     }
 }

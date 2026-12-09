@@ -21,7 +21,7 @@ struct TrafficFormView: View {
                 Section("归属账号") {
                     Picker("账号", selection: $accountID) {
                         Text("请选择").tag(UUID?.none)
-                        ForEach(accounts.filter { $0.status != .archived }) { a in
+                        ForEach(accounts.filter { $0.status != .archived }, id: \.uuid) { a in
                             Text(a.nickname).tag(Optional(a.uuid))
                         }
                     }
@@ -39,7 +39,7 @@ struct TrafficFormView: View {
                         .lineLimit(2...4)
                 }
                 Section {
-                    Text("数据请从剪映创作者后台自行抄录。本应用不做自动同步。")
+                    Text("数据请从剪映官方网页自行查看后抄录。本应用不做自动同步，也不读取网页内容。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

@@ -20,43 +20,70 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section("数据") {
-                    LabeledContent("账号", value: "\(accounts.count)")
-                    LabeledContent("收益记录", value: "\(revenues.count)")
-                    LabeledContent("流量记录", value: "\(traffics.count)")
-                    Button {
-                        prepareExport()
-                    } label: {
-                        Label("导出 CSV", systemImage: "square.and.arrow.up")
+            ZStack {
+                GlassBackground()
+                List {
+                    Section("数据") {
+                        LabeledContent("账号", value: "\(accounts.count)")
+                        LabeledContent("收益记录", value: "\(revenues.count)")
+                        LabeledContent("流量记录", value: "\(traffics.count)")
+                        Button {
+                            prepareExport()
+                        } label: {
+                            Label("导出 CSV", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    .listRowBackground(GlassRowBackground(cornerRadius: 12))
+
+                    Section("官方网页") {
+                        LabeledContent("站点", value: OfficialSite.displayName)
+                        Text(OfficialSite.homeURL.absoluteString)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text("「官方登录」使用 WKWebView 加载官方页面；每个本地账号对应独立的 WKWebsiteDataStore（iOS 17+）。不会注入脚本读取收益/流量，也不会调用非官方接口。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .listRowBackground(GlassRowBackground(cornerRadius: 12))
+
+                    Section("界面") {
+                        Text("iOS 26 使用系统原生液态玻璃：卡片、列表行和账号切换条调用 glassEffect，总览统计卡片放在 GlassEffectContainer 中，按钮使用 glass / glassProminent。系统 Tab 栏和导航栏在用 iOS 26 SDK 打包时也是液态玻璃，因此不再覆盖它们的背景。iOS 17–25 运行时回退为 Material 近似。部署目标仍为 iOS 17。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .listRowBackground(GlassRowBackground(cornerRadius: 12))
+
+                    Section("示例数据") {
+                        LabeledContent("示例条目", value: "\(sampleCount)")
+                        Button(role: .destructive) {
+                            confirmClearSamples = true
+                        } label: {
+                            Label("清除全部示例数据", systemImage: "trash")
+                        }
+                        .disabled(sampleCount == 0)
+                    }
+                    .listRowBackground(GlassRowBackground(cornerRadius: 12))
+
+                    Section("关于") {
+                        LabeledContent("应用", value: "剪映模板创作者管家")
+                        LabeledContent("版本", value: "1.1.0")
+                        Text("本地工具：多账号管理剪映模板创作者。可在官方网页中自行登录并保持分账号会话；收益与流量由你手动录入。与字节跳动 / 剪映官方无关。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .listRowBackground(GlassRowBackground(cornerRadius: 12))
+
+                    if let toast {
+                        Section {
+                            Text(toast).foregroundStyle(.green)
+                        }
+                        .listRowBackground(GlassRowBackground(cornerRadius: 12))
                     }
                 }
-
-                Section("示例数据") {
-                    LabeledContent("示例条目", value: "\(sampleCount)")
-                    Button(role: .destructive) {
-                        confirmClearSamples = true
-                    } label: {
-                        Label("清除全部示例数据", systemImage: "trash")
-                    }
-                    .disabled(sampleCount == 0)
-                }
-
-                Section("关于") {
-                    LabeledContent("应用", value: "剪映模板创作者管家")
-                    LabeledContent("版本", value: "1.0.0")
-                    Text("本地工具：多账号管理剪映模板创作者的收益与流量。数据仅存本机，需自行从创作者后台查看后录入，不会登录剪映，也不会调用非官方接口。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                if let toast {
-                    Section {
-                        Text(toast).foregroundStyle(.green)
-                    }
-                }
+                .scrollContentBackground(.hidden)
             }
             .navigationTitle("设置")
+            .compatibleGlassToolbar()
             .confirmationDialog("清除示例数据？", isPresented: $confirmClearSamples, titleVisibility: .visible) {
                 Button("清除", role: .destructive) {
                     SampleDataSeeder.clearSamples(context: modelContext)
