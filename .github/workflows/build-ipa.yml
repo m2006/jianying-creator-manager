@@ -19,15 +19,45 @@ jobs:
 
       - name: Select Xcode
         run: |
-          if [ -d /Applications/Xcode.app ]; then
+          set -euo pipefail
+          chosen=""
+          # Prefer the newest Xcode 26 or newer, e.g. /Applications/Xcode_26.3.app.
+          # macos-15 also ships /Applications/Xcode.app (Xcode 16.4, iOS 18.5 SDK),
+          # which cannot compile glassEffect. Use it only as a fallback.
+          while IFS= read -r app; do
+            [ -d "$app" ] || continue
+            base=$(basename "$app")
+            ver=${base#Xcode_}
+            ver=${ver%.app}
+            major=${ver%%.*}
+            case "$major" in
+              ''|*[!0-9]*) continue ;;
+            esac
+            if [ "$major" -ge 26 ]; then
+              chosen="$app"
+            fi
+          done < <(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V || true)
+
+          if [ -n "$chosen" ]; then
+            echo "Selected newest Xcode 26+: $chosen"
+            sudo xcode-select -s "$chosen/Contents/Developer"
+          elif [ -d /Applications/Xcode.app ]; then
+            echo "No Xcode 26+ bundle found; falling back to /Applications/Xcode.app"
             sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
           else
-            latest=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -n 1)
-            sudo xcode-select -s "$latest/Contents/Developer"
+            echo "No Xcode installation found under /Applications" >&2
+            ls -d /Applications/Xcode*.app || true
+            exit 1
           fi
 
       - name: Show Xcode version
-        run: xcodebuild -version
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          echo "Installed Xcode bundles:"
+          ls -d /Applications/Xcode*.app || true
+          echo "iOS SDKs:"
+          xcodebuild -showsdks | grep -E 'iphoneos|iOS' || true
 
       - name: Install XcodeGen
         run: |
