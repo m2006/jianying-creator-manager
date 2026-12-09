@@ -38,7 +38,6 @@ struct GlassBackground: View {
                     endPoint: .bottomTrailing
                 )
             }
-            .ignoresSafeArea()
 
             Circle()
                 .fill(Color.cyan.opacity(colorScheme == .dark ? 0.22 : 0.18))
@@ -58,6 +57,7 @@ struct GlassBackground: View {
                 .blur(radius: 50)
                 .offset(x: 40, y: 320)
         }
+        .ignoresSafeArea()
     }
 }
 
