@@ -40,7 +40,7 @@ struct RevenueFormView: View {
                         .lineLimit(2...4)
                 }
                 Section {
-                    Text("请从剪映官方网页（「官方登录」）自行查看后录入。本应用不会自动拉取后台数据，也不会注入脚本读取页面。")
+                    Text("「官方登录」页会自动记下官方网页上显示的收益。这里用于手动补充或修改。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

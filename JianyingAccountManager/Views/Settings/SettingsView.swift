@@ -40,7 +40,7 @@ struct SettingsView: View {
                         Text(OfficialSite.homeURL.absoluteString)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Text("「官方登录」使用 WKWebView 加载官方页面；每个本地账号对应独立的 WKWebsiteDataStore（iOS 17+）。不会注入脚本读取收益/流量，也不会调用非官方接口。")
+                        Text("「官方登录」使用 WKWebView 加载官方页面；每个本地账号对应独立的 WKWebsiteDataStore（iOS 17+）。页面加载完成后，只读取这一页已经显示出来的可见文字，识别其中的收益和流量并记到本地。不调用非官方接口，不读取 Cookie 或登录凭证，不保存平台密码。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -66,8 +66,8 @@ struct SettingsView: View {
 
                     Section("关于") {
                         LabeledContent("应用", value: "剪映模板创作者管家")
-                        LabeledContent("版本", value: "1.1.0")
-                        Text("本地工具：多账号管理剪映模板创作者。可在官方网页中自行登录并保持分账号会话；收益与流量由你手动录入。与字节跳动 / 剪映官方无关。")
+                        LabeledContent("版本", value: "1.2.0")
+                        Text("本地工具：多账号管理剪映模板创作者。可在官方网页中自行登录并保持分账号会话；官方网页上显示的收益与流量会自动记到本地图表，也可以手动补充。与字节跳动 / 剪映官方无关。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

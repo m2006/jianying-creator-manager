@@ -53,7 +53,7 @@ struct AccountDetailView: View {
                     } label: {
                         Label("打开剪映官方网页登录", systemImage: "globe")
                     }
-                    Text("将加载 \(OfficialSite.displayName)（\(OfficialSite.loginURL.host ?? "capcut.cn")）。由你在官方页自行登录；本应用不读取页面收益/流量，也不保存平台密码。该账号使用独立网页存储。")
+                    Text("将加载 \(OfficialSite.displayName)（\(OfficialSite.loginURL.host ?? "capcut.cn")）。由你在官方页自行登录；登录后页面上显示的收益/流量会自动记到本账号的本地图表。不保存平台密码，该账号使用独立网页存储。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Button(role: .destructive) {
@@ -69,7 +69,7 @@ struct AccountDetailView: View {
                 }
                 .listRowBackground(GlassRowBackground(cornerRadius: 12))
 
-                Section("汇总（本地手动录入）") {
+                Section("汇总（本地记录）") {
                     LabeledContent("累计收益", value: Formatters.money(totalRevenue))
                     LabeledContent("累计播放", value: Formatters.count(totalPlays))
                     LabeledContent("收益条数", value: "\(revenues.count)")

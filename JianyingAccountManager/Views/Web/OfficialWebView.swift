@@ -3,13 +3,19 @@ import UIKit
 import WebKit
 
 /// 官方网页容器：每个账号使用独立的持久化 `WKWebsiteDataStore`（iOS 17+ `forIdentifier:`），
-/// 互不共享 Cookie / 本地存储。不注入任何读取收益/流量的脚本。
+/// 互不共享 Cookie / 本地存储。
+/// 页面加载完成后，由外层调用 `readVisibleText()`，用 `evaluateJavaScript` 读取
+/// 当前文档已经渲染出来的可见文字（`document.body.innerText`），不读取 Cookie / token，不拦截网络请求。
 struct OfficialWebView: UIViewRepresentable {
     let storeIdentifier: UUID
     let startURL: URL
     var onTitleChange: ((String?) -> Void)? = nil
     var onURLChange: ((URL?) -> Void)? = nil
     var onLoadingChange: ((Bool) -> Void)? = nil
+    /// 一次页面加载完成（含失败）时回调。
+    var onPageLoaded: (() -> Void)? = nil
+    /// 外层通过它拿到当前 WKWebView，用于读取可见文字。
+    var reader: VisibleTextReader? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -31,17 +37,24 @@ struct OfficialWebView: UIViewRepresentable {
         webView.scrollView.backgroundColor = .clear
 
         context.coordinator.observe(webView)
+        reader?.webView = webView
         webView.load(URLRequest(url: startURL))
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.parent = self
+        if let reader, reader.webView == nil {
+            reader.webView = webView
+        }
         // 切换账号时外层会换新的 Representable 实例；此处不主动改 store。
     }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         coordinator.teardown()
+        if coordinator.parent.reader?.webView === uiView {
+            coordinator.parent.reader?.webView = nil
+        }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
@@ -75,6 +88,10 @@ struct OfficialWebView: UIViewRepresentable {
             loadingObs = nil
         }
 
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            parent.onPageLoaded?()
+        }
+
         func webView(
             _ webView: WKWebView,
             decidePolicyFor navigationAction: WKNavigationAction,
@@ -104,6 +121,39 @@ struct OfficialWebView: UIViewRepresentable {
             if navigationAction.targetFrame == nil, let url = navigationAction.request.url {
                 webView.load(URLRequest(url: url))
             }
+            return nil
+        }
+    }
+}
+
+/// 读取 WKWebView 当前页面的可见文字。只执行 `document.body.innerText`，
+/// 不读取 Cookie、localStorage、请求内容或密码框的值。
+@MainActor
+final class VisibleTextReader {
+    weak var webView: WKWebView?
+
+    private static let script = """
+    (function () {
+      try {
+        if (!document.body) { return ""; }
+        return document.body.innerText || "";
+      } catch (e) {
+        return "";
+      }
+    })();
+    """
+
+    /// 返回可见文字；页面不是 http(s) 或读取失败时返回 nil。
+    func readVisibleText() async -> String? {
+        guard let webView else { return nil }
+        guard let scheme = webView.url?.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            return nil
+        }
+        do {
+            let value = try await webView.evaluateJavaScript(Self.script)
+            return value as? String
+        } catch {
             return nil
         }
     }

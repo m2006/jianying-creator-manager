@@ -35,7 +35,7 @@ struct AccountsView: View {
                     } else {
                         List {
                             Section {
-                                Text("每个账号可打开独立的剪映官方网页会话；收益与流量仍需手动录入，不会自动同步。")
+                                Text("每个账号可打开独立的剪映官方网页会话；登录后，页面上显示的收益与流量会自动记到该账号的本地图表。")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .listRowBackground(Color.clear)

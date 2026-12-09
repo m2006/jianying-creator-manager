@@ -73,14 +73,14 @@ struct OverviewView: View {
                                 StatCard(
                                     title: "收益合计",
                                     value: Formatters.money(totalRevenue),
-                                    subtitle: range.label + " · 本地录入",
+                                    subtitle: range.label + " · 本地记录",
                                     systemImage: "yensign.circle.fill",
                                     tint: .green
                                 )
                                 StatCard(
                                     title: "播放合计",
                                     value: Formatters.count(totalPlays),
-                                    subtitle: range.label + " · 本地录入",
+                                    subtitle: range.label + " · 本地记录",
                                     systemImage: "play.circle.fill",
                                     tint: .cyan
                                 )
@@ -94,7 +94,7 @@ struct OverviewView: View {
                                 StatCard(
                                     title: "收益条数",
                                     value: "\(filteredRevenues.count)",
-                                    subtitle: "本区间录入",
+                                    subtitle: "本区间记录",
                                     systemImage: "list.bullet.rectangle",
                                     tint: .orange
                                 )
@@ -113,7 +113,7 @@ struct OverviewView: View {
                             EmptyStateView(
                                 title: "还没有账号",
                                 systemImage: "person.crop.circle.badge.plus",
-                                message: "先到「账号」页添加剪映模板创作者账号，再用「官方登录」打开官方网页，并手动录入收益和流量。"
+                                message: "先到「账号」页添加剪映模板创作者账号，再用「官方登录」打开官方网页并登录，页面上显示的收益和流量会自动记到图表。"
                             )
                             .frame(minHeight: 200)
                             .glassCard()
@@ -149,7 +149,7 @@ struct OverviewView: View {
         if accounts.contains(where: \.isSample) {
             HStack(spacing: 8) {
                 Image(systemName: "info.circle.fill")
-                Text("当前含【示例】数据，可在「设置」清除。可用「官方登录」打开剪映官方网页；图表数据仍为本地手动录入，不会自动同步。")
+                Text("当前含【示例】数据，可在「设置」清除。在「官方登录」打开剪映官方网页并登录后，页面上显示的收益和流量会自动记到本地图表。")
                     .font(.caption)
             }
             .foregroundStyle(.orange)

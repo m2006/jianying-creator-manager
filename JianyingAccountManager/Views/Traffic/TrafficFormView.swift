@@ -39,7 +39,7 @@ struct TrafficFormView: View {
                         .lineLimit(2...4)
                 }
                 Section {
-                    Text("数据请从剪映官方网页自行查看后抄录。本应用不做自动同步，也不读取网页内容。")
+                    Text("「官方登录」页会自动记下官方网页上显示的流量。这里用于手动补充或修改。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

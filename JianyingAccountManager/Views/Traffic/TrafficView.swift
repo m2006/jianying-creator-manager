@@ -49,7 +49,7 @@ struct TrafficView: View {
                                 Text(a.nickname).tag(Optional(a.uuid))
                             }
                         }
-                        Text("以下为本地手动录入，不会从官方网页自动同步。")
+                        Text("包含「官方登录」页自动记下的官方网页可见数字，也可以手动补充。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -83,7 +83,7 @@ struct TrafficView: View {
 
                     Section("明细") {
                         if filtered.isEmpty {
-                            Text("暂无流量。可在「官方登录」查看模板数据后，在此按日录入。")
+                            Text("暂无流量。到「官方登录」打开官方网页，页面上显示的流量会自动记下；也可以点右上角手动补充。")
                                 .foregroundStyle(.secondary)
                         } else {
                             ForEach(filtered, id: \.uuid) { t in
