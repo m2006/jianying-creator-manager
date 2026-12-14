@@ -1,10 +1,11 @@
 import SwiftUI
 import SwiftData
 import WebKit
+import UIKit
 
-/// 多账号官方网页会话：切换账号即切换独立持久化登录态。
-/// 页面为剪映官方站，由用户自行登录。页面加载完成后，自动读取这一页已经显示出来的可见文字，
-/// 把识别到的收益和流量记到当前账号的本地图表。不调用接口、不读取 Cookie，也不保存平台密码。
+/// 多账号官方会话 + 原生扫码登录界面。
+/// 前台只显示原生 SwiftUI 二维码；后台用不可见的 WKWebView 打开剪映官方登录页，
+/// 从官方页面提取二维码图片并维持该账号独立的登录态。不调用非官方接口、不读取 Cookie。
 struct AccountWebSessionView: View {
     @Query(sort: \Account.nickname) private var accounts: [Account]
     @State private var selectedAccountID: UUID?
@@ -14,13 +15,12 @@ struct AccountWebSessionView: View {
     @State private var reloadToken = 0
     @State private var sessionURL: URL = OfficialSite.loginURL
     @State private var confirmClear = false
-    @State private var bannerVisible = true
-    @State private var desktopMode = true
-    @State private var pageZoom: CGFloat = 1.35
     @State private var reader = VisibleTextReader()
+    @State private var qrImage: UIImage?
+    @State private var qrStatus: QRStatus = .loading
     @State private var captureStatus: CaptureStatus = .idle
-    @State private var captureTask: Task<Void, Never>?
-    @State private var lastCaptureRequest = Date.distantPast
+    @State private var workTask: Task<Void, Never>?
+    @State private var lastRequest = Date.distantPast
     @Environment(\.modelContext) private var modelContext
 
     var initialAccountID: UUID? = nil
@@ -41,39 +41,14 @@ struct AccountWebSessionView: View {
                 GlassBackground()
 
                 VStack(spacing: 0) {
-                    if bannerVisible {
-                        noticeBanner
-                    }
-
                     accountSwitcher
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
 
                     if let account = selectedAccount {
-                        OfficialWebView(
-                            storeIdentifier: account.uuid,
-                            startURL: sessionURL,
-                            usesDesktopUserAgent: desktopMode,
-                            pageZoom: pageZoom,
-                            onTitleChange: { pageTitle = $0 },
-                            onURLChange: { url in
-                                let changed = url != currentURL
-                                currentURL = url
-                                // 网页内跳转（不一定触发整页加载完成）也重新识别
-                                if changed, url != nil { scheduleAutoCapture() }
-                            },
-                            onLoadingChange: { isLoading = $0 },
-                            onPageLoaded: { scheduleAutoCapture() },
-                            reader: reader
-                        )
-                        .id("\(account.uuid.uuidString)-\(reloadToken)-\(sessionURL.absoluteString)-\(desktopMode)")
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
-                        }
-                        .padding(.horizontal, 12)
-
+                        Spacer(minLength: 8)
+                        qrLoginCard(account: account)
+                        Spacer(minLength: 8)
                         captureBar
                             .padding(.horizontal, 12)
                             .padding(.bottom, 10)
@@ -81,13 +56,14 @@ struct AccountWebSessionView: View {
                         EmptyStateView(
                             title: "先添加账号",
                             systemImage: "person.crop.circle.badge.plus",
-                            message: "添加本地账号后，即可在此打开剪映官方网页，并按账号分别保持登录态。"
+                            message: "添加本地账号后，即可在这里用剪映 / 抖音 App 扫码登录，并按账号分别保持登录态。"
                         )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
             }
-            .navigationTitle("官方登录")
+            .background { hiddenOfficialSession }
+            .navigationTitle("扫码登录")
             .navigationBarTitleDisplayMode(.inline)
             .compatibleGlassToolbar()
             .toolbar {
@@ -97,59 +73,20 @@ struct AccountWebSessionView: View {
                     }
                     Menu {
                         Button {
-                            sessionURL = OfficialSite.loginURL
-                            reloadToken += 1
+                            refreshLogin()
                         } label: {
-                            Label("打开官方登录页", systemImage: "person.badge.key")
+                            Label("刷新登录二维码", systemImage: "arrow.clockwise")
                         }
                         .disabled(selectedAccount == nil)
 
                         Button {
                             sessionURL = OfficialSite.homeURL
+                            qrImage = nil
+                            qrStatus = .loading
+                            captureStatus = .idle
                             reloadToken += 1
                         } label: {
                             Label("打开官方首页", systemImage: "house")
-                        }
-                        .disabled(selectedAccount == nil)
-
-                        Button {
-                            reloadToken += 1
-                        } label: {
-                            Label(desktopMode ? "刷新登录二维码" : "重新加载", systemImage: "arrow.clockwise")
-                        }
-                        .disabled(selectedAccount == nil)
-
-                        Button {
-                            desktopMode.toggle()
-                            reloadToken += 1
-                        } label: {
-                            Label(
-                                desktopMode ? "切换为手机版页面" : "切换为桌面版（显示二维码）",
-                                systemImage: desktopMode ? "iphone" : "qrcode"
-                            )
-                        }
-                        .disabled(selectedAccount == nil)
-
-                        Divider()
-
-                        Button {
-                            pageZoom = min(2.4, pageZoom + 0.2)
-                        } label: {
-                            Label("放大页面", systemImage: "plus.magnifyingglass")
-                        }
-                        .disabled(selectedAccount == nil || pageZoom >= 2.4)
-
-                        Button {
-                            pageZoom = max(1.0, pageZoom - 0.2)
-                        } label: {
-                            Label("缩小页面", systemImage: "minus.magnifyingglass")
-                        }
-                        .disabled(selectedAccount == nil || pageZoom <= 1.0)
-
-                        Button {
-                            pageZoom = desktopMode ? 1.35 : 1.0
-                        } label: {
-                            Label("重置页面缩放", systemImage: "1.magnifyingglass")
                         }
                         .disabled(selectedAccount == nil)
 
@@ -158,7 +95,7 @@ struct AccountWebSessionView: View {
                         Button(role: .destructive) {
                             confirmClear = true
                         } label: {
-                            Label("清除该账号网页登录态", systemImage: "trash")
+                            Label("清除该账号登录态", systemImage: "trash")
                         }
                         .disabled(selectedAccount == nil)
                     } label: {
@@ -167,7 +104,7 @@ struct AccountWebSessionView: View {
                 }
             }
             .confirmationDialog(
-                "清除「\(selectedAccount?.nickname ?? "")」的网页登录态？",
+                "清除「\(selectedAccount?.nickname ?? "")」的登录态？",
                 isPresented: $confirmClear,
                 titleVisibility: .visible
             ) {
@@ -176,7 +113,7 @@ struct AccountWebSessionView: View {
                 }
                 Button("取消", role: .cancel) {}
             } message: {
-                Text("只会清除该账号独立网页存储中的登录状态，不影响本地收益/流量记录。需重新在官方页登录。")
+                Text("只会清除该账号独立网页存储中的登录状态，不影响本地收益/流量记录。需重新扫码登录。")
             }
             .onAppear {
                 sessionURL = startAtLogin ? OfficialSite.loginURL : OfficialSite.homeURL
@@ -187,44 +124,131 @@ struct AccountWebSessionView: View {
                 }
             }
             .onDisappear {
-                captureTask?.cancel()
+                workTask?.cancel()
             }
         }
     }
 
-    private var noticeBanner: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "info.circle.fill")
-                .foregroundStyle(.cyan)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(desktopMode ? "正在打开\(OfficialSite.displayName)（桌面版扫码）" : "正在打开\(OfficialSite.displayName)")
-                    .font(.subheadline.weight(.semibold))
-                Text(desktopMode
-                     ? "桌面版官方登录页会显示二维码。请用另一台手机上的剪映 / 抖音 App 扫码确认；二维码太小可在右上角菜单放大页面。登录后页面显示的收益和流量会自动记到当前账号的本地图表。"
-                     : "请在官方页面自行登录。页面加载完成后，会自动识别这一页已经显示出来的收益和流量，记到当前账号的本地图表。每个本地账号使用独立网页存储，可同时保持多个登录态。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if let currentURL {
-                    Text(currentURL.host ?? currentURL.absoluteString)
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.tertiary)
+    // MARK: - 后台不可见官方会话
+
+    @ViewBuilder
+    private var hiddenOfficialSession: some View {
+        if let account = selectedAccount {
+            GeometryReader { proxy in
+                OfficialWebView(
+                    storeIdentifier: account.uuid,
+                    startURL: sessionURL,
+                    usesDesktopUserAgent: true,
+                    pageZoom: 1.35,
+                    onTitleChange: { pageTitle = $0 },
+                    onURLChange: { url in
+                        let changed = url != currentURL
+                        currentURL = url
+                        if changed, url != nil { refreshLoginPage() }
+                    },
+                    onLoadingChange: { isLoading = $0 },
+                    onPageLoaded: { refreshLoginPage() },
+                    reader: reader
+                )
+                .id("\(account.uuid.uuidString)-\(reloadToken)-\(sessionURL.absoluteString)")
+                .frame(width: proxy.size.width, height: proxy.size.height)
+            }
+            .opacity(0.001)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    // MARK: - 原生二维码登录卡片
+
+    private func qrLoginCard(account: Account) -> some View {
+        VStack(spacing: 16) {
+            VStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: "qrcode")
+                        .foregroundStyle(.cyan)
+                    Text("扫码登录")
+                        .font(.title3.weight(.semibold))
+                    Text("· \(account.nickname)")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-            }
-            Spacer(minLength: 0)
-            Button {
-                withAnimation { bannerVisible = false }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.bold))
+                Text("请用另一台手机上的剪映 / 抖音 App 扫描下方二维码")
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .padding(6)
+                    .multilineTextAlignment(.center)
+            }
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(Color.white)
+                    .frame(width: 276, height: 276)
+
+                if let qrImage {
+                    Image(uiImage: qrImage)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 240, height: 240)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                } else if qrStatus == .loading {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("正在获取官方登录二维码…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    VStack(spacing: 12) {
+                        Image(systemName: qrStatus.icon)
+                            .font(.system(size: 40))
+                            .foregroundStyle(qrStatus.tint)
+                        Text(qrStatus.text)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                    }
+                }
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
+            }
+
+            if qrImage != nil {
+                Text("二维码来自剪映官方登录页；过期或扫码失败时请点刷新")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    refreshLogin()
+                } label: {
+                    Label("刷新二维码", systemImage: "arrow.clockwise")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .liquidGlassButton()
+                .disabled(selectedAccount == nil)
+
+                if qrImage == nil, qrStatus != .loading {
+                    Button {
+                        refreshLoginPage(delays: [0, 1_500, 3_500], force: true)
+                    } label: {
+                        Label("重新获取", systemImage: "qrcode.viewfinder")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .liquidGlassButton()
+                }
             }
         }
-        .padding(12)
-        .glassCard(cornerRadius: 16)
+        .padding(20)
+        .frame(maxWidth: .infinity)
+        .glassCard(cornerRadius: 26)
         .padding(.horizontal, 16)
-        .padding(.top, 8)
     }
 
     private var accountSwitcher: some View {
@@ -241,7 +265,9 @@ struct AccountWebSessionView: View {
                         selectedAccountID = newValue
                         pageTitle = nil
                         currentURL = nil
-                        captureTask?.cancel()
+                        workTask?.cancel()
+                        qrImage = nil
+                        qrStatus = .loading
                         captureStatus = .idle
                     }
                 )) {
@@ -264,7 +290,39 @@ struct AccountWebSessionView: View {
         .liquidGlassCapsule()
     }
 
-    // MARK: - 识别状态
+    // MARK: - 状态
+
+    private enum QRStatus: Equatable {
+        case loading
+        case ready
+        case loggedIn
+        case noQRCode
+
+        var text: String {
+            switch self {
+            case .loading: return "正在获取官方登录二维码…"
+            case .ready: return "等待扫码"
+            case .loggedIn: return "已登录"
+            case .noQRCode: return "没有看到登录二维码，请点下方按钮重试"
+            }
+        }
+
+        var icon: String {
+            switch self {
+            case .loading: return "hourglass"
+            case .ready: return "qrcode"
+            case .loggedIn: return "checkmark.circle.fill"
+            case .noQRCode: return "qrcode.viewfinder"
+            }
+        }
+
+        var tint: Color {
+            switch self {
+            case .loggedIn: return .green
+            default: return .secondary
+            }
+        }
+    }
 
     private enum CaptureStatus: Equatable {
         case idle
@@ -276,7 +334,7 @@ struct AccountWebSessionView: View {
 
         var text: String {
             switch self {
-            case .idle: return "页面加载完成后，会自动识别本页显示的收益和流量"
+            case .idle: return "扫码登录后，会自动识别官方页面上的收益和流量"
             case .scanning: return "正在识别"
             case let .saved(items): return "已记下：\(items)"
             case .none: return "这一页没有看到收益或流量数字"
@@ -324,9 +382,9 @@ struct AccountWebSessionView: View {
                 .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {
-                scheduleAutoCapture(delays: [0, 1_500], force: true)
+                refreshLoginPage(delays: [0, 1_500], force: true)
             } label: {
-                Label("重新识别本页", systemImage: "arrow.clockwise")
+                Label("重新识别", systemImage: "arrow.clockwise")
                     .font(.caption.weight(.semibold))
             }
             .liquidGlassButton()
@@ -337,39 +395,72 @@ struct AccountWebSessionView: View {
         .liquidGlassSurface(cornerRadius: 16)
     }
 
-    /// 页面加载完成后自动识别。网页内容可能是动态渲染的，所以分几次读取可见文字，晚出现的数字也能记下。
-    /// 只在读到数字时写入；几次都没读到，才提示「这一页没有看到收益或流量数字」。
-    private func scheduleAutoCapture(
-        delays: [Int] = [800, 2_500, 5_000],
+    // MARK: - 刷新与识别
+
+    private func refreshLogin() {
+        workTask?.cancel()
+        qrImage = nil
+        qrStatus = .loading
+        captureStatus = .idle
+        sessionURL = OfficialSite.loginURL
+        reloadToken += 1
+    }
+
+    /// 页面加载或跳转后：提取官方二维码，并尝试识别页面上的收益/流量。
+    /// 动态页面可能晚一点才出现二维码，所以分几次读取。
+    private func refreshLoginPage(
+        delays: [Int] = [700, 2_200, 5_000],
         force: Bool = false
     ) {
-        // 加载完成和地址变化常常接连触发，1 秒内的重复请求合并成一次
         let requestedAt = Date()
-        if !force, requestedAt.timeIntervalSince(lastCaptureRequest) < 1.0, captureStatus == .scanning {
+        if !force, requestedAt.timeIntervalSince(lastRequest) < 1.0 {
             return
         }
-        lastCaptureRequest = requestedAt
-        captureTask?.cancel()
+        lastRequest = requestedAt
+        workTask?.cancel()
+
         guard let account = selectedAccount else {
             captureStatus = .noAccount
             return
         }
         let accountID = account.uuid
-        captureStatus = .scanning
-        captureTask = Task { @MainActor in
+        if qrImage == nil, qrStatus != .ready {
+            qrStatus = .loading
+        }
+        if case .saved = captureStatus {
+            // 保留上一次成功提示，等本轮有更新再覆盖
+        } else {
+            captureStatus = .scanning
+        }
+
+        workTask = Task { @MainActor in
             var savedItems: [String] = []
             var saveFailed = false
+            var foundQR = false
+
             for delay in delays {
                 if delay > 0 {
                     try? await Task.sleep(for: .milliseconds(delay))
                 }
                 if Task.isCancelled { return }
                 guard selectedAccount?.uuid == accountID else { return }
+
+                if let payload = await reader.readQRCode(),
+                   let image = await Self.decodeQRCode(payload) {
+                    if Task.isCancelled { return }
+                    guard selectedAccount?.uuid == accountID else { return }
+                    foundQR = true
+                    qrImage = image
+                    qrStatus = .ready
+                }
+
                 guard let text = await reader.readVisibleText() else { continue }
                 if Task.isCancelled { return }
                 guard selectedAccount?.uuid == accountID, let current = selectedAccount else { return }
+
                 let parsed = VisiblePageMetricParser.parse(text)
                 guard !parsed.isEmpty else { continue }
+
                 let outcome = PageMetricRecorder.record(parsed, for: current, context: modelContext)
                 if outcome.saveFailed {
                     saveFailed = true
@@ -378,13 +469,52 @@ struct AccountWebSessionView: View {
                 savedItems = Self.mergeDescriptions(savedItems, fresh: outcome.savedDescriptions)
                 if !savedItems.isEmpty {
                     captureStatus = .saved(savedItems.joined(separator: "、"))
+                    qrStatus = .loggedIn
                 }
             }
+
             if Task.isCancelled { return }
+
             if savedItems.isEmpty {
-                captureStatus = saveFailed ? .failed : .none
+                if saveFailed {
+                    captureStatus = .failed
+                } else if foundQR {
+                    qrStatus = .ready
+                    captureStatus = .idle
+                } else if qrStatus != .loggedIn && qrImage == nil {
+                    qrStatus = .noQRCode
+                    captureStatus = .idle
+                } else {
+                    captureStatus = .idle
+                }
+            } else if !foundQR {
+                qrStatus = .loggedIn
             }
         }
+    }
+
+    private static func decodeQRCode(_ payload: VisibleTextReader.QRCodePayload) async -> UIImage? {
+        if let dataURL = payload.dataURL {
+            if let marker = dataURL.range(of: "base64,"),
+               let data = Data(base64Encoded: String(dataURL[marker.upperBound...])) {
+                return UIImage(data: data)
+            }
+            if dataURL.hasPrefix("data:image/"), let url = URL(string: dataURL),
+               let (data, _) = try? await URLSession.shared.data(from: url) {
+                return UIImage(data: data)
+            }
+        }
+        if let source = payload.sourceURL {
+            if source.hasPrefix("data:image/"), let url = URL(string: source),
+               let (data, _) = try? await URLSession.shared.data(from: url) {
+                return UIImage(data: data)
+            }
+            if let url = URL(string: source), url.scheme?.hasPrefix("http") == true,
+               let (data, _) = try? await URLSession.shared.data(from: url) {
+                return UIImage(data: data)
+            }
+        }
+        return nil
     }
 
     /// 同一标签只保留最新一次的描述，例如「播放量 1.2万」被「播放量 1.3万」替换。
@@ -406,7 +536,11 @@ struct AccountWebSessionView: View {
     @MainActor
     private func clearSelectedStore() async {
         guard let id = selectedAccount?.uuid else { return }
+        workTask?.cancel()
         await OfficialWebDataStore.clearAllData(for: id)
+        qrImage = nil
+        qrStatus = .loading
+        captureStatus = .idle
         reloadToken += 1
     }
 }

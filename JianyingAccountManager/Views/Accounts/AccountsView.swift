@@ -28,14 +28,14 @@ struct AccountsView: View {
                         EmptyStateView(
                             title: "暂无账号",
                             systemImage: "person.2",
-                            message: "添加剪映模板创作者账号后，可分别打开官方网页登录，并在本地记录收益与流量。不会保存平台密码。",
+                            message: "添加剪映模板创作者账号后，可分别用剪映 / 抖音 App 扫码登录，并在本地记录收益与流量。不会保存平台密码。",
                             actionTitle: "添加账号",
                             action: { showingForm = true }
                         )
                     } else {
                         List {
                             Section {
-                                Text("每个账号可打开独立的剪映官方网页会话；登录后，页面上显示的收益与流量会自动记到该账号的本地图表。")
+                                Text("每个账号可使用独立的官方会话扫码登录；登录后，官方页面上的收益与流量会自动记到该账号的本地图表。")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .listRowBackground(Color.clear)
@@ -57,7 +57,7 @@ struct AccountsView: View {
                                             Button {
                                                 webSessionAccountID = account.uuid
                                             } label: {
-                                                Label("官方登录", systemImage: "globe")
+                                                Label("扫码登录", systemImage: "qrcode")
                                             }
                                             .tint(.cyan)
                                         }

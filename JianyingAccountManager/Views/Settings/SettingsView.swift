@@ -35,12 +35,12 @@ struct SettingsView: View {
                     }
                     .listRowBackground(GlassRowBackground(cornerRadius: 12))
 
-                    Section("官方网页") {
+                    Section("扫码登录") {
                         LabeledContent("站点", value: OfficialSite.displayName)
                         Text(OfficialSite.homeURL.absoluteString)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Text("「官方登录」使用 WKWebView 加载官方页面；每个本地账号对应独立的 WKWebsiteDataStore（iOS 17+）。页面加载完成后，只读取这一页已经显示出来的可见文字，识别其中的收益和流量并记到本地。不调用非官方接口，不读取 Cookie 或登录凭证，不保存平台密码。")
+                        Text("「扫码登录」前台是原生二维码界面；后台用不可见的 WKWebView 加载官方登录页并提取官方二维码，每个本地账号对应独立的 WKWebsiteDataStore（iOS 17+）。只读取页面上显示出来的可见文字，识别其中的收益和流量并记到本地。不调用非官方接口，不读取 Cookie 或登录凭证，不保存平台密码。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -66,8 +66,8 @@ struct SettingsView: View {
 
                     Section("关于") {
                         LabeledContent("应用", value: "剪映模板创作者管家")
-                        LabeledContent("版本", value: "1.2.0")
-                        Text("本地工具：多账号管理剪映模板创作者。可在官方网页中自行登录并保持分账号会话；官方网页上显示的收益与流量会自动记到本地图表，也可以手动补充。与字节跳动 / 剪映官方无关。")
+                        LabeledContent("版本", value: "1.4.0")
+                        Text("本地工具：多账号管理剪映模板创作者。可用剪映 / 抖音 App 扫描官方二维码登录并保持分账号会话；官方页面上的收益与流量会自动记到本地图表，也可以手动补充。与字节跳动 / 剪映官方无关。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

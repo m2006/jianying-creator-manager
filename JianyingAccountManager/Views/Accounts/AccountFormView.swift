@@ -31,7 +31,7 @@ struct AccountFormView: View {
                         .lineLimit(3...6)
                 }
                 Section {
-                    Text("本地只保存账号昵称等元数据。可在「官方登录」页打开剪映官方网页自行登录；每个账号使用独立网页存储。本应用不保存平台密码，也不会用非官方接口拉取数据。")
+                    Text("本地只保存账号昵称等元数据。可在「扫码登录」页用剪映 / 抖音 App 扫描官方二维码登录；每个账号使用独立会话存储。本应用不保存平台密码，也不会用非官方接口拉取数据。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

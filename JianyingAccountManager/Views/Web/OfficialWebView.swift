@@ -145,11 +145,78 @@ struct OfficialWebView: UIViewRepresentable {
 final class VisibleTextReader {
     weak var webView: WKWebView?
 
+    struct QRCodePayload {
+        let dataURL: String?
+        let sourceURL: String?
+    }
+
     private static let script = """
     (function () {
       try {
         if (!document.body) { return ""; }
         return document.body.innerText || "";
+      } catch (e) {
+        return "";
+      }
+    })();
+    """
+
+    private static let qrScript = """
+    (function () {
+      try {
+        function hintOf(el) {
+          var cls = "";
+          try { cls = typeof el.className === "string" ? el.className : ""; } catch (e) {}
+          var extra = "";
+          try {
+            extra = (el.getAttribute("alt") || "") + " " + (el.getAttribute("aria-label") || "") + " " + (el.getAttribute("data-testid") || "");
+          } catch (e) {}
+          return ((el.id || "") + " " + cls + " " + extra).toLowerCase();
+        }
+        var candidates = [];
+        var nodes = document.querySelectorAll("canvas, img");
+        for (var i = 0; i < nodes.length; i++) {
+          var el = nodes[i];
+          var r = el.getBoundingClientRect();
+          if (r.width < 64 || r.height < 64 || r.width > 700 || r.height > 700) continue;
+          var ratio = Math.min(r.width, r.height) / Math.max(r.width, r.height);
+          if (ratio < 0.72) continue;
+          var cs = window.getComputedStyle(el);
+          if (!cs || cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity || "1") < 0.05) continue;
+          if (r.bottom <= 0 || r.right <= 0 || r.top >= window.innerHeight || r.left >= window.innerWidth) continue;
+          var score = r.width;
+          if (el.tagName === "CANVAS") score += 200;
+          if (/qr|qrcode|scan|login|code/.test(hintOf(el))) score += 1000;
+          candidates.push({ el: el, score: score });
+        }
+        candidates.sort(function (a, b) { return b.score - a.score; });
+        for (var j = 0; j < candidates.length; j++) {
+          var el = candidates[j].el;
+          var dataUrl = null;
+          var src = null;
+          try {
+            if (el.tagName === "CANVAS") {
+              dataUrl = el.toDataURL("image/png");
+            } else {
+              src = el.currentSrc || el.src || null;
+              var w = el.naturalWidth || el.width || 0;
+              var h = el.naturalHeight || el.height || 0;
+              if (w > 0 && h > 0 && w <= 1400 && h <= 1400) {
+                var c = document.createElement("canvas");
+                c.width = w;
+                c.height = h;
+                var ctx = c.getContext("2d");
+                ctx.drawImage(el, 0, 0, w, h);
+                try { dataUrl = c.toDataURL("image/png"); } catch (err) { dataUrl = null; }
+              }
+              if (!dataUrl && src && src.indexOf("data:image") === 0) dataUrl = src;
+            }
+          } catch (err) {}
+          if (dataUrl || src) {
+            return JSON.stringify({ dataUrl: dataUrl || null, src: src || null });
+          }
+        }
+        return "";
       } catch (e) {
         return "";
       }
@@ -166,6 +233,29 @@ final class VisibleTextReader {
         do {
             let value = try await webView.evaluateJavaScript(Self.script)
             return value as? String
+        } catch {
+            return nil
+        }
+    }
+
+    /// 从官方登录页里找出方形二维码元素（canvas / img），返回图片数据。
+    func readQRCode() async -> QRCodePayload? {
+        guard let webView else { return nil }
+        guard let scheme = webView.url?.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            return nil
+        }
+        do {
+            let value = try await webView.evaluateJavaScript(Self.qrScript)
+            guard let raw = value as? String, !raw.isEmpty,
+                  let data = raw.data(using: .utf8),
+                  let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                return nil
+            }
+            return QRCodePayload(
+                dataURL: object["dataUrl"] as? String,
+                sourceURL: object["src"] as? String
+            )
         } catch {
             return nil
         }

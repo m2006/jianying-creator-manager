@@ -47,13 +47,13 @@ struct AccountDetailView: View {
                 }
                 .listRowBackground(GlassRowBackground(cornerRadius: 12))
 
-                Section("官方网页会话") {
+                Section("扫码登录会话") {
                     Button {
                         showWebSession = true
                     } label: {
-                        Label("打开剪映官方网页登录", systemImage: "globe")
+                        Label("打开扫码登录", systemImage: "qrcode")
                     }
-                    Text("将加载 \(OfficialSite.displayName)（\(OfficialSite.loginURL.host ?? "capcut.cn")）。由你在官方页自行登录；登录后页面上显示的收益/流量会自动记到本账号的本地图表。不保存平台密码，该账号使用独立网页存储。")
+                    Text("用另一台手机上的剪映 / 抖音 App 扫描应用内显示的官方二维码登录；登录后官方页面上的收益/流量会自动记到本账号的本地图表。不保存平台密码，该账号使用独立会话存储。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Button(role: .destructive) {

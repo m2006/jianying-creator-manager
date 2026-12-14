@@ -23,7 +23,7 @@ struct MainTabView: View {
                 .tag(AppTab.accounts)
 
             AccountWebSessionView()
-                .tabItem { Label("官方登录", systemImage: "globe") }
+                .tabItem { Label("扫码登录", systemImage: "qrcode") }
                 .tag(AppTab.login)
 
             RevenueView()

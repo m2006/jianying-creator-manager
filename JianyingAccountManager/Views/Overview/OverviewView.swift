@@ -113,7 +113,7 @@ struct OverviewView: View {
                             EmptyStateView(
                                 title: "还没有账号",
                                 systemImage: "person.crop.circle.badge.plus",
-                                message: "先到「账号」页添加剪映模板创作者账号，再用「官方登录」打开官方网页并登录，页面上显示的收益和流量会自动记到图表。"
+                                message: "先到「账号」页添加剪映模板创作者账号，再到「扫码登录」页用剪映 / 抖音 App 扫码登录，官方页面上的收益和流量会自动记到图表。"
                             )
                             .frame(minHeight: 200)
                             .glassCard()
@@ -149,7 +149,7 @@ struct OverviewView: View {
         if accounts.contains(where: \.isSample) {
             HStack(spacing: 8) {
                 Image(systemName: "info.circle.fill")
-                Text("当前含【示例】数据，可在「设置」清除。在「官方登录」打开剪映官方网页并登录后，页面上显示的收益和流量会自动记到本地图表。")
+                Text("当前含【示例】数据，可在「设置」清除。在「扫码登录」用剪映 / 抖音 App 扫码登录后，官方页面上的收益和流量会自动记到本地图表。")
                     .font(.caption)
             }
             .foregroundStyle(.orange)
