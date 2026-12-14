@@ -165,28 +165,44 @@ final class VisibleTextReader {
     (function () {
       try {
         function hintOf(el) {
-          var cls = "";
-          try { cls = typeof el.className === "string" ? el.className : ""; } catch (e) {}
-          var extra = "";
-          try {
-            extra = (el.getAttribute("alt") || "") + " " + (el.getAttribute("aria-label") || "") + " " + (el.getAttribute("data-testid") || "");
-          } catch (e) {}
-          return ((el.id || "") + " " + cls + " " + extra).toLowerCase();
+          var parts = [];
+          var node = el;
+          for (var depth = 0; node && depth < 5; node = node.parentElement, depth++) {
+            var cls = "";
+            try { cls = typeof node.className === "string" ? node.className : ""; } catch (e) {}
+            var src = "";
+            try {
+              src = node.getAttribute("src") || "";
+              if (src.indexOf("data:") === 0) src = "";
+            } catch (e) {}
+            var extra = "";
+            try {
+              extra = (node.getAttribute("alt") || "") + " " + (node.getAttribute("aria-label") || "") + " " + (node.getAttribute("data-testid") || "");
+            } catch (e) {}
+            parts.push((node.id || "") + " " + cls + " " + extra + " " + src);
+          }
+          return parts.join(" ").toLowerCase();
+        }
+        function mentionsQR(text) {
+          return /qr[-_]?code/.test(text) || /(^|[^a-z0-9])qr([^a-z]|$)/.test(text) || text.indexOf("二维码") >= 0 || text.indexOf("扫码") >= 0;
         }
         var candidates = [];
-        var nodes = document.querySelectorAll("canvas, img");
+        var nodes = document.querySelectorAll("img, canvas, svg");
         for (var i = 0; i < nodes.length; i++) {
           var el = nodes[i];
           var r = el.getBoundingClientRect();
-          if (r.width < 64 || r.height < 64 || r.width > 700 || r.height > 700) continue;
-          var ratio = Math.min(r.width, r.height) / Math.max(r.width, r.height);
-          if (ratio < 0.72) continue;
+          if (r.width < 80 || r.height < 80 || r.width > 520 || r.height > 520) continue;
+          var larger = Math.max(r.width, r.height);
+          if (Math.abs(r.width - r.height) > larger * 0.14) continue;
           var cs = window.getComputedStyle(el);
           if (!cs || cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity || "1") < 0.05) continue;
           if (r.bottom <= 0 || r.right <= 0 || r.top >= window.innerHeight || r.left >= window.innerWidth) continue;
+          var img = el.tagName === "IMG" ? el : el.querySelector("img");
+          if (img && (!img.complete || (img.naturalWidth > 0 && img.naturalWidth < 64))) continue;
+          var hint = hintOf(el);
           var score = r.width;
           if (el.tagName === "CANVAS") score += 200;
-          if (/qr|qrcode|scan|login|code/.test(hintOf(el))) score += 1000;
+          if (mentionsQR(hint)) score += 2000;
           candidates.push({ el: el, score: score });
         }
         candidates.sort(function (a, b) { return b.score - a.score; });
@@ -197,7 +213,7 @@ final class VisibleTextReader {
           try {
             if (el.tagName === "CANVAS") {
               dataUrl = el.toDataURL("image/png");
-            } else {
+            } else if (el.tagName === "IMG") {
               src = el.currentSrc || el.src || null;
               var w = el.naturalWidth || el.width || 0;
               var h = el.naturalHeight || el.height || 0;
@@ -210,6 +226,11 @@ final class VisibleTextReader {
                 try { dataUrl = c.toDataURL("image/png"); } catch (err) { dataUrl = null; }
               }
               if (!dataUrl && src && src.indexOf("data:image") === 0) dataUrl = src;
+            } else {
+              var xml = new XMLSerializer().serializeToString(el);
+              if (xml && xml.length < 60000) {
+                dataUrl = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(xml)));
+              }
             }
           } catch (err) {}
           if (dataUrl || src) {
@@ -219,6 +240,94 @@ final class VisibleTextReader {
         return "";
       } catch (e) {
         return "";
+      }
+    })();
+    """
+
+    private static let openLoginScript = """
+    (function () {
+      try {
+        var nodes = document.querySelectorAll('button, a, [role="button"], div, span');
+        var best = null;
+        var bestArea = 1e12;
+        for (var i = 0; i < nodes.length; i++) {
+          var el = nodes[i];
+          var text = (el.innerText || el.textContent || "").replace(/\\s+/g, "").trim();
+          if (!text || text.length > 12) continue;
+          if (!/^(登录|登录\\/注册|立即登录|扫码登录|登入)$/.test(text)) continue;
+          if (text.indexOf("退出") >= 0) continue;
+          var r = el.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.right <= 0 || r.top >= window.innerHeight || r.left >= window.innerWidth) continue;
+          var cs = window.getComputedStyle(el);
+          if (!cs || cs.display === "none" || cs.visibility === "hidden") continue;
+          var area = r.width * r.height;
+          if (area < bestArea) { best = el; bestArea = area; }
+        }
+        if (best) {
+          try { best.click(); } catch (e) {}
+          return "clicked";
+        }
+        return "";
+      } catch (e) {
+        return "";
+      }
+    })();
+    """
+
+    private static let refreshExpiredScript = """
+    (function () {
+      try {
+        var body = (document.body && document.body.innerText) || "";
+        if (!/二维码.*(过期|失效)|二维码已失效|二维码已过期/.test(body)) return "";
+        var nodes = document.querySelectorAll('button, a, [role="button"], div, span');
+        var best = null;
+        var bestArea = 1e12;
+        for (var i = 0; i < nodes.length; i++) {
+          var el = nodes[i];
+          var text = (el.innerText || el.textContent || "").replace(/\\s+/g, "").trim();
+          if (!/^(刷新|点击刷新|重新获取|刷新二维码)$/.test(text)) continue;
+          var r = el.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) continue;
+          var cs = window.getComputedStyle(el);
+          if (!cs || cs.display === "none" || cs.visibility === "hidden") continue;
+          var area = r.width * r.height;
+          if (area < bestArea) { best = el; bestArea = area; }
+        }
+        if (best) {
+          try { best.click(); } catch (e) {}
+          return "clicked";
+        }
+        return "expired";
+      } catch (e) {
+        return "";
+      }
+    })();
+    """
+
+    private static let creatorLinksScript = """
+    (function () {
+      try {
+        var out = [];
+        var seen = {};
+        var anchors = document.querySelectorAll("a[href]");
+        for (var i = 0; i < anchors.length; i++) {
+          var a = anchors[i];
+          var text = ((a.innerText || a.textContent || "") + " " + (a.getAttribute("title") || "") + " " + (a.getAttribute("aria-label") || "")).replace(/\\s+/g, " ").trim();
+          if (!text || text.length > 80) continue;
+          if (!/(创作|模板|收益|数据|结算|作者|工作台|首页)/.test(text)) continue;
+          if (/(退出|登录|注册|下载|协议|隐私|帮助|客服|课程|学习|邀请|活动|规则)/.test(text)) continue;
+          var href = "";
+          try { href = new URL(a.href, location.href).href; } catch (e) { continue; }
+          if (!/^https?:/.test(href)) continue;
+          var key = href.split("#")[0];
+          if (seen[key]) continue;
+          seen[key] = true;
+          out.push({ href: key, text: text });
+          if (out.length >= 20) break;
+        }
+        return JSON.stringify(out);
+      } catch (e) {
+        return "[]";
       }
     })();
     """
@@ -258,6 +367,60 @@ final class VisibleTextReader {
             )
         } catch {
             return nil
+        }
+    }
+
+    /// 没找到二维码时，尝试点击官方页面上的“登录”按钮，打开登录弹窗。
+    func tryOpenLoginDialog() async -> Bool {
+        guard let webView, isHTTPS(webView) else { return false }
+        do {
+            let value = try await webView.evaluateJavaScript(Self.openLoginScript)
+            return (value as? String) == "clicked"
+        } catch {
+            return false
+        }
+    }
+
+    /// 页面提示二维码过期时，点击官方页面自己的刷新按钮。
+    func tryRefreshExpiredQR() async -> Bool {
+        guard let webView, isHTTPS(webView) else { return false }
+        do {
+            let value = try await webView.evaluateJavaScript(Self.refreshExpiredScript)
+            let result = value as? String ?? ""
+            return result == "clicked" || result == "expired"
+        } catch {
+            return false
+        }
+    }
+
+    /// 从已登录的官方页面中查找可能的数据页面链接（创作中心 / 模板 / 收益等），用于自动定位数据页。
+    func readCreatorLinks() async -> [(url: URL, text: String)] {
+        guard let webView, isHTTPS(webView) else { return [] }
+        do {
+            let value = try await webView.evaluateJavaScript(Self.creatorLinksScript)
+            guard let raw = value as? String, !raw.isEmpty,
+                  let data = raw.data(using: .utf8),
+                  let list = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                return []
+            }
+            var result: [(URL, String)] = []
+            for item in list {
+                guard let href = item["href"] as? String,
+                      let url = URL(string: href),
+                      OfficialSite.isAllowedHost(url.host) else { continue }
+                let text = item["text"] as? String ?? ""
+                result.append((url, text))
+            }
+            return result
+        } catch {
+            return []
+        }
+    }
+
+    private func isHTTPS(_ webView: WKWebView) -> Bool {
+        switch webView.url?.scheme?.lowercased() {
+        case "http", "https": return true
+        default: return false
         }
     }
 }

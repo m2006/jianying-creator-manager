@@ -52,3 +52,11 @@ open JianyingAccountManager.xcodeproj
 ## 说明
 
 剪映为字节跳动产品商标，本工具为第三方本地管理辅助，与官方无关。
+
+## 参考的开源实现
+
+二维码提取/候选框筛选、登录按钮自动点击、二维码过期刷新、登录后自动查找并记住数据页等思路参考了以下公开项目的实现方式（按各自许可证使用，本项目为独立 Swift 实现）：
+
+- [xiaopu-ai/dsh-plugin-media](https://github.com/xiaopu-ai/dsh-plugin-media)：无头浏览器扫码登录、二维码区域筛选与轮询、平台数据读取
+- [yuan71058/Tiktok-QR-code-login](https://github.com/yuan71058/Tiktok-QR-code-login)：抖音网页版二维码登录流程与状态机
+- [yijianguanzhu/douyin-qrcode-login](https://github.com/yijianguanzhu/douyin-qrcode-login)：抖音二维码登录接口流程

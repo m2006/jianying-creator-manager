@@ -21,6 +21,9 @@ struct AccountWebSessionView: View {
     @State private var captureStatus: CaptureStatus = .idle
     @State private var workTask: Task<Void, Never>?
     @State private var lastRequest = Date.distantPast
+    @State private var attemptedDataPages: Set<String> = []
+    @State private var lastDiscoveryAt = Date.distantPast
+    @AppStorage("officialDataPageURL") private var savedDataPageURL = ""
     @Environment(\.modelContext) private var modelContext
 
     var initialAccountID: UUID? = nil
@@ -84,6 +87,7 @@ struct AccountWebSessionView: View {
                             qrImage = nil
                             qrStatus = .loading
                             captureStatus = .idle
+                            attemptedDataPages.removeAll()
                             reloadToken += 1
                         } label: {
                             Label("打开官方首页", systemImage: "house")
@@ -126,7 +130,14 @@ struct AccountWebSessionView: View {
             .onDisappear {
                 workTask?.cancel()
             }
+            .task(id: pollingKey) {
+                await pollLoginQR()
+            }
         }
+    }
+
+    private var pollingKey: String {
+        "\(selectedAccount?.uuid.uuidString ?? "none")-\(reloadToken)-\(sessionURL.absoluteString)"
     }
 
     // MARK: - 后台不可见官方会话
@@ -269,6 +280,8 @@ struct AccountWebSessionView: View {
                         qrImage = nil
                         qrStatus = .loading
                         captureStatus = .idle
+                        attemptedDataPages.removeAll()
+                        reloadToken += 1
                     }
                 )) {
                     ForEach(usableAccounts, id: \.uuid) { account in
@@ -402,6 +415,7 @@ struct AccountWebSessionView: View {
         qrImage = nil
         qrStatus = .loading
         captureStatus = .idle
+        attemptedDataPages.removeAll()
         sessionURL = OfficialSite.loginURL
         reloadToken += 1
     }
@@ -446,7 +460,8 @@ struct AccountWebSessionView: View {
                 guard selectedAccount?.uuid == accountID else { return }
 
                 if let payload = await reader.readQRCode(),
-                   let image = await Self.decodeQRCode(payload) {
+                   let imageData = await Self.decodeQRCodeData(payload),
+                   let image = UIImage(data: imageData) {
                     if Task.isCancelled { return }
                     guard selectedAccount?.uuid == accountID else { return }
                     foundQR = true
@@ -470,6 +485,11 @@ struct AccountWebSessionView: View {
                 if !savedItems.isEmpty {
                     captureStatus = .saved(savedItems.joined(separator: "、"))
                     qrStatus = .loggedIn
+                    if let url = currentURL,
+                       OfficialSite.isAllowedHost(url.host),
+                       !url.absoluteString.lowercased().contains("login") {
+                        savedDataPageURL = url.absoluteString
+                    }
                 }
             }
 
@@ -493,28 +513,139 @@ struct AccountWebSessionView: View {
         }
     }
 
-    private static func decodeQRCode(_ payload: VisibleTextReader.QRCodePayload) async -> UIImage? {
+    private static func decodeQRCodeData(_ payload: VisibleTextReader.QRCodePayload) async -> Data? {
         if let dataURL = payload.dataURL {
             if let marker = dataURL.range(of: "base64,"),
                let data = Data(base64Encoded: String(dataURL[marker.upperBound...])) {
-                return UIImage(data: data)
+                return data
             }
             if dataURL.hasPrefix("data:image/"), let url = URL(string: dataURL),
                let (data, _) = try? await URLSession.shared.data(from: url) {
-                return UIImage(data: data)
+                return data
             }
         }
         if let source = payload.sourceURL {
             if source.hasPrefix("data:image/"), let url = URL(string: source),
                let (data, _) = try? await URLSession.shared.data(from: url) {
-                return UIImage(data: data)
+                return data
             }
             if let url = URL(string: source), url.scheme?.hasPrefix("http") == true,
                let (data, _) = try? await URLSession.shared.data(from: url) {
-                return UIImage(data: data)
+                return data
             }
         }
         return nil
+    }
+
+    @MainActor
+    private func pollLoginQR() async {
+        guard let accountID = selectedAccount?.uuid else { return }
+        try? await Task.sleep(for: .milliseconds(900))
+        var lastImageData: Data?
+        var openTries = 0
+        var lastOpenTry = Date.distantPast
+        var lastRefreshTry = Date.distantPast
+
+        while !Task.isCancelled {
+            guard selectedAccount?.uuid == accountID else { return }
+
+            if qrStatus != .loggedIn {
+                if let payload = await reader.readQRCode(),
+                   let data = await Self.decodeQRCodeData(payload),
+                   let image = UIImage(data: data) {
+                    if Task.isCancelled { return }
+                    guard selectedAccount?.uuid == accountID else { return }
+                    if lastImageData != data {
+                        lastImageData = data
+                        qrImage = image
+                        qrStatus = .ready
+                    } else if qrStatus == .loading || qrStatus == .noQRCode {
+                        qrImage = image
+                        qrStatus = .ready
+                    }
+                } else {
+                    if qrImage == nil, qrStatus != .loggedIn {
+                        qrStatus = isLoading ? .loading : .noQRCode
+                    }
+                    if Date().timeIntervalSince(lastRefreshTry) > 2.5 {
+                        lastRefreshTry = Date()
+                        if await reader.tryRefreshExpiredQR() {
+                            qrImage = nil
+                            lastImageData = nil
+                            qrStatus = .loading
+                        }
+                    }
+                    if openTries < 4, Date().timeIntervalSince(lastOpenTry) > 2.5 {
+                        lastOpenTry = Date()
+                        if await reader.tryOpenLoginDialog() {
+                            openTries += 1
+                            qrStatus = .loading
+                        }
+                    }
+                    if lastImageData != nil, let url = currentURL,
+                       !url.absoluteString.lowercased().contains("login") {
+                        qrImage = nil
+                        lastImageData = nil
+                        qrStatus = .loggedIn
+                    }
+                }
+            }
+
+            if qrStatus == .loggedIn, Date().timeIntervalSince(lastDiscoveryAt) > 4 {
+                lastDiscoveryAt = Date()
+                await restoreOrDiscoverDataPage(accountID: accountID)
+            }
+
+            try? await Task.sleep(for: .milliseconds(1_600))
+        }
+    }
+
+    @MainActor
+    private func restoreOrDiscoverDataPage(accountID: UUID) async {
+        guard selectedAccount?.uuid == accountID else { return }
+
+        if !savedDataPageURL.isEmpty,
+           let saved = URL(string: savedDataPageURL),
+           OfficialSite.isAllowedHost(saved.host) {
+            if saved == currentURL { return }
+            if attemptedDataPages.insert(saved.absoluteString).inserted {
+                sessionURL = saved
+                reloadToken += 1
+                return
+            }
+        }
+
+        let links = await reader.readCreatorLinks()
+        guard selectedAccount?.uuid == accountID else { return }
+        let current = currentURL?.absoluteString.split(separator: "?").first.map(String.init) ?? ""
+        let candidates = links
+            .filter { link in
+                let absolute = link.url.absoluteString
+                let lower = absolute.lowercased()
+                if absolute == current || attemptedDataPages.contains(absolute) { return false }
+                if lower.contains("login") || lower.contains("logout") || lower.contains("download") { return false }
+                return absolute.hasPrefix("http")
+            }
+            .sorted { lhs, rhs in
+                Self.dataLinkScore(lhs) > Self.dataLinkScore(rhs)
+            }
+        guard let next = candidates.first(where: { Self.dataLinkScore($0) > 0 }) else { return }
+        attemptedDataPages.insert(next.url.absoluteString)
+        sessionURL = next.url
+        reloadToken += 1
+    }
+
+    private static func dataLinkScore(_ link: (url: URL, text: String)) -> Int {
+        let text = link.text
+        let href = link.url.absoluteString.lowercased()
+        var score = 0
+        if text.contains("收益") { score += 6 }
+        if text.contains("数据") { score += 5 }
+        if text.contains("创作中心") || text.contains("创作服务") || text.contains("创作平台") { score += 4 }
+        if text.contains("模板") { score += 3 }
+        if text.contains("结算") || text.contains("提现") { score += 2 }
+        if href.contains("creator") || href.contains("income") || href.contains("revenue") || href.contains("template") { score += 2 }
+        return score
     }
 
     /// 同一标签只保留最新一次的描述，例如「播放量 1.2万」被「播放量 1.3万」替换。
@@ -541,6 +672,8 @@ struct AccountWebSessionView: View {
         qrImage = nil
         qrStatus = .loading
         captureStatus = .idle
+        attemptedDataPages.removeAll()
+        savedDataPageURL = ""
         reloadToken += 1
     }
 }
