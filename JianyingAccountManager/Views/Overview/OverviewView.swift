@@ -283,8 +283,8 @@ struct OverviewView: View {
                     rank: index + 1,
                     title: item.account.nickname,
                     value: Formatters.money(item.revenue),
-                    subtitle: "播放 \(Formatters.count(item.plays)) · \(item.account.templates.count) 个模板",
-                    badge: item.account.isSample ? "示例 · \(item.account.groupName)" : item.account.groupName
+                    badge: item.account.isSample ? "示例 · \(item.account.groupName)" : item.account.groupName,
+                    subtitle: "播放 \(Formatters.count(item.plays)) · \(item.account.templates.count) 个模板"
                 )
                 if index < min(accountStats.count, 6) - 1 {
                     Divider().opacity(0.4)
