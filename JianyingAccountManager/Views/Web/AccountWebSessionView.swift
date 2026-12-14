@@ -15,6 +15,8 @@ struct AccountWebSessionView: View {
     @State private var sessionURL: URL = OfficialSite.loginURL
     @State private var confirmClear = false
     @State private var bannerVisible = true
+    @State private var desktopMode = true
+    @State private var pageZoom: CGFloat = 1.35
     @State private var reader = VisibleTextReader()
     @State private var captureStatus: CaptureStatus = .idle
     @State private var captureTask: Task<Void, Never>?
@@ -51,6 +53,8 @@ struct AccountWebSessionView: View {
                         OfficialWebView(
                             storeIdentifier: account.uuid,
                             startURL: sessionURL,
+                            usesDesktopUserAgent: desktopMode,
+                            pageZoom: pageZoom,
                             onTitleChange: { pageTitle = $0 },
                             onURLChange: { url in
                                 let changed = url != currentURL
@@ -62,7 +66,7 @@ struct AccountWebSessionView: View {
                             onPageLoaded: { scheduleAutoCapture() },
                             reader: reader
                         )
-                        .id("\(account.uuid.uuidString)-\(reloadToken)-\(sessionURL.absoluteString)")
+                        .id("\(account.uuid.uuidString)-\(reloadToken)-\(sessionURL.absoluteString)-\(desktopMode)")
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -111,7 +115,41 @@ struct AccountWebSessionView: View {
                         Button {
                             reloadToken += 1
                         } label: {
-                            Label("重新加载", systemImage: "arrow.clockwise")
+                            Label(desktopMode ? "刷新登录二维码" : "重新加载", systemImage: "arrow.clockwise")
+                        }
+                        .disabled(selectedAccount == nil)
+
+                        Button {
+                            desktopMode.toggle()
+                            reloadToken += 1
+                        } label: {
+                            Label(
+                                desktopMode ? "切换为手机版页面" : "切换为桌面版（显示二维码）",
+                                systemImage: desktopMode ? "iphone" : "qrcode"
+                            )
+                        }
+                        .disabled(selectedAccount == nil)
+
+                        Divider()
+
+                        Button {
+                            pageZoom = min(2.4, pageZoom + 0.2)
+                        } label: {
+                            Label("放大页面", systemImage: "plus.magnifyingglass")
+                        }
+                        .disabled(selectedAccount == nil || pageZoom >= 2.4)
+
+                        Button {
+                            pageZoom = max(1.0, pageZoom - 0.2)
+                        } label: {
+                            Label("缩小页面", systemImage: "minus.magnifyingglass")
+                        }
+                        .disabled(selectedAccount == nil || pageZoom <= 1.0)
+
+                        Button {
+                            pageZoom = desktopMode ? 1.35 : 1.0
+                        } label: {
+                            Label("重置页面缩放", systemImage: "1.magnifyingglass")
                         }
                         .disabled(selectedAccount == nil)
 
@@ -159,9 +197,11 @@ struct AccountWebSessionView: View {
             Image(systemName: "info.circle.fill")
                 .foregroundStyle(.cyan)
             VStack(alignment: .leading, spacing: 4) {
-                Text("正在打开\(OfficialSite.displayName)")
+                Text(desktopMode ? "正在打开\(OfficialSite.displayName)（桌面版扫码）" : "正在打开\(OfficialSite.displayName)")
                     .font(.subheadline.weight(.semibold))
-                Text("请在官方页面自行登录。页面加载完成后，会自动识别这一页已经显示出来的收益和流量，记到当前账号的本地图表。每个本地账号使用独立网页存储，可同时保持多个登录态。")
+                Text(desktopMode
+                     ? "桌面版官方登录页会显示二维码。请用另一台手机上的剪映 / 抖音 App 扫码确认；二维码太小可在右上角菜单放大页面。登录后页面显示的收益和流量会自动记到当前账号的本地图表。"
+                     : "请在官方页面自行登录。页面加载完成后，会自动识别这一页已经显示出来的收益和流量，记到当前账号的本地图表。每个本地账号使用独立网页存储，可同时保持多个登录态。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let currentURL {

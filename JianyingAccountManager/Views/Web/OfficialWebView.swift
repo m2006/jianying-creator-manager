@@ -9,6 +9,10 @@ import WebKit
 struct OfficialWebView: UIViewRepresentable {
     let storeIdentifier: UUID
     let startURL: URL
+    /// 使用桌面版 Safari User-Agent，让官方登录页显示电脑版二维码登录。
+    var usesDesktopUserAgent: Bool = false
+    /// 页面缩放比例，桌面版页面在手机上显示较小，可适当放大二维码。
+    var pageZoom: CGFloat = 1.0
     var onTitleChange: ((String?) -> Void)? = nil
     var onURLChange: ((URL?) -> Void)? = nil
     var onLoadingChange: ((Bool) -> Void)? = nil
@@ -16,6 +20,8 @@ struct OfficialWebView: UIViewRepresentable {
     var onPageLoaded: (() -> Void)? = nil
     /// 外层通过它拿到当前 WKWebView，用于读取可见文字。
     var reader: VisibleTextReader? = nil
+
+    static let desktopUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -26,11 +32,15 @@ struct OfficialWebView: UIViewRepresentable {
         config.websiteDataStore = WKWebsiteDataStore(forIdentifier: storeIdentifier)
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        if usesDesktopUserAgent {
+            config.customUserAgent = Self.desktopUserAgent
+        }
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
+        webView.pageZoom = pageZoom
         webView.scrollView.contentInsetAdjustmentBehavior = .automatic
         webView.isOpaque = false
         webView.backgroundColor = .clear
@@ -46,6 +56,9 @@ struct OfficialWebView: UIViewRepresentable {
         context.coordinator.parent = self
         if let reader, reader.webView == nil {
             reader.webView = webView
+        }
+        if abs(webView.pageZoom - pageZoom) > 0.001 {
+            webView.pageZoom = pageZoom
         }
         // 切换账号时外层会换新的 Representable 实例；此处不主动改 store。
     }
