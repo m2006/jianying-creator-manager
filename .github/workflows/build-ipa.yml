@@ -9,6 +9,9 @@ on:
       - "project.yml"
       - ".github/workflows/build-ipa.yml"
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15
@@ -104,3 +107,26 @@ jobs:
           path: build/剪映模板创作者管家-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(grep -E '^\s*MARKETING_VERSION:' project.yml | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ -z "$version" ]; then
+            echo "Unable to read MARKETING_VERSION from project.yml" >&2
+            exit 1
+          fi
+          tag="v$version"
+          asset="jianying-creator-manager-${tag}-unsigned.ipa"
+          cp "build/剪映模板创作者管家-unsigned.ipa" "build/$asset"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "build/$asset" --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" "build/$asset" \
+              --title "$tag" \
+              --notes "剪映模板创作者管家 $tag 未签名 IPA。下载后请使用自签工具签名安装。" \
+              -R "$GITHUB_REPOSITORY"
+          fi
