@@ -66,7 +66,7 @@ struct SettingsView: View {
 
                     Section("关于") {
                         LabeledContent("应用", value: "剪映模板创作者管家")
-                        LabeledContent("版本", value: "1.5.0")
+                        LabeledContent("版本", value: "1.5.1")
                         Text("本地工具：多账号管理剪映模板创作者。可用剪映 / 抖音 App 扫描官方二维码登录并保持分账号会话；官方页面上的收益与流量会自动记到本地图表，也可以手动补充。与字节跳动 / 剪映官方无关。")
                             .font(.caption)
                             .foregroundStyle(.secondary)

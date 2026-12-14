@@ -32,11 +32,11 @@ struct OfficialWebView: UIViewRepresentable {
         config.websiteDataStore = WKWebsiteDataStore(forIdentifier: storeIdentifier)
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
-        if usesDesktopUserAgent {
-            config.customUserAgent = Self.desktopUserAgent
-        }
 
         let webView = WKWebView(frame: .zero, configuration: config)
+        if usesDesktopUserAgent {
+            webView.customUserAgent = Self.desktopUserAgent
+        }
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
