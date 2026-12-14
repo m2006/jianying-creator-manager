@@ -4,10 +4,14 @@ import SwiftData
 struct AccountsView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Account.nickname) private var accounts: [Account]
+    @Query(sort: \RevenueRecord.date, order: .reverse) private var revenues: [RevenueRecord]
+    @Query(sort: \TrafficRecord.date, order: .reverse) private var traffics: [TrafficRecord]
+
     @State private var showingForm = false
     @State private var editingAccount: Account?
     @State private var showArchived = false
-    @State private var webSessionAccountID: UUID?
+    @State private var loginAccountID: UUID?
+    @State private var showingLogin = false
 
     private var visible: [Account] {
         accounts.filter { showArchived || $0.status != .archived }
@@ -23,61 +27,60 @@ struct AccountsView: View {
         NavigationStack {
             ZStack {
                 GlassBackground()
-                Group {
-                    if visible.isEmpty {
-                        EmptyStateView(
-                            title: "暂无账号",
-                            systemImage: "person.2",
-                            message: "添加剪映模板创作者账号后，可分别用剪映 / 抖音 App 扫码登录，并在本地记录收益与流量。不会保存平台密码。",
-                            actionTitle: "添加账号",
-                            action: { showingForm = true }
-                        )
-                    } else {
-                        List {
-                            Section {
-                                Text("每个账号可使用独立的官方会话扫码登录；登录后，官方页面上的收益与流量会自动记到该账号的本地图表。")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .listRowBackground(Color.clear)
-                            }
-
+                if visible.isEmpty {
+                    EmptyStateView(
+                        title: "暂无账号",
+                        systemImage: "person.2",
+                        message: "添加剪映模板创作者账号后，可分别扫码登录并记录收益与流量。",
+                        actionTitle: "添加账号",
+                        action: { showingForm = true }
+                    )
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
                             ForEach(grouped, id: \.0) { group, items in
-                                Section(group) {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text(group)
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.leading, 4)
+
                                     ForEach(items, id: \.uuid) { account in
                                         NavigationLink {
                                             AccountDetailView(account: account)
                                         } label: {
-                                            accountRow(account)
+                                            accountCard(account)
                                         }
-                                        .listRowBackground(
-                                            GlassRowBackground(cornerRadius: 14)
-                                                .padding(.vertical, 2)
-                                        )
-                                        .swipeActions(edge: .leading) {
+                                        .buttonStyle(.plain)
+                                        .contextMenu {
                                             Button {
-                                                webSessionAccountID = account.uuid
+                                                loginAccountID = account.uuid
+                                                showingLogin = true
                                             } label: {
                                                 Label("扫码登录", systemImage: "qrcode")
                                             }
-                                            .tint(.cyan)
-                                        }
-                                        .swipeActions(edge: .trailing) {
-                                            Button("编辑") { editingAccount = account }
-                                                .tint(.blue)
+                                            Button {
+                                                editingAccount = account
+                                            } label: {
+                                                Label("编辑", systemImage: "pencil")
+                                            }
                                             if account.status != .archived {
-                                                Button("归档") {
+                                                Button(role: .destructive) {
                                                     account.status = .archived
                                                     account.updatedAt = Date()
+                                                    try? modelContext.save()
+                                                } label: {
+                                                    Label("归档", systemImage: "archivebox")
                                                 }
-                                                .tint(.orange)
                                             }
                                         }
                                     }
                                 }
                             }
                         }
-                        .scrollContentBackground(.hidden)
-                        .listStyle(.insetGrouped)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .padding(.bottom, 24)
                     }
                 }
             }
@@ -85,14 +88,24 @@ struct AccountsView: View {
             .compatibleGlassToolbar()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Toggle(isOn: $showArchived) {
+                    Button {
+                        showArchived.toggle()
+                    } label: {
                         Image(systemName: showArchived ? "archivebox.fill" : "archivebox")
                     }
-                    .toggleStyle(.button)
                     .accessibilityLabel("显示已归档")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showingForm = true } label: {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        loginAccountID = nil
+                        showingLogin = true
+                    } label: {
+                        Image(systemName: "qrcode")
+                    }
+                    .accessibilityLabel("扫码登录")
+                    Button {
+                        showingForm = true
+                    } label: {
                         Image(systemName: "plus")
                     }
                 }
@@ -103,37 +116,67 @@ struct AccountsView: View {
             .sheet(item: $editingAccount) { account in
                 AccountFormView(account: account)
             }
-            .sheet(item: Binding(
-                get: {
-                    webSessionAccountID.map { WebSessionSheet(id: $0) }
-                },
-                set: { webSessionAccountID = $0?.id }
-            )) { item in
-                AccountWebSessionView(initialAccountID: item.id, startAtLogin: true)
+            .sheet(isPresented: $showingLogin) {
+                AccountWebSessionView(initialAccountID: loginAccountID, startAtLogin: true)
             }
         }
     }
 
-    private func accountRow(_ account: Account) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
+    private func accountCard(_ account: Account) -> some View {
+        let revenue = revenues.filter { $0.account?.uuid == account.uuid }.reduce(0) { $0 + $1.amount }
+        let plays = traffics.filter { $0.account?.uuid == account.uuid }.reduce(0) { $0 + $1.plays }
+        let templateCount = account.templates.count
+
+        return HStack(spacing: 12) {
+            Text(String(account.nickname.prefix(1)))
+                .font(.headline)
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.accentColor)
+                        .opacity(account.status == .archived ? 0.4 : 1)
+                )
+
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text(account.nickname)
-                        .font(.body.weight(.medium))
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
                     if account.isSample { SampleBadge() }
                 }
-                Text(account.status.label)
-                    .font(.caption)
-                    .foregroundStyle(statusColor(account.status))
+                HStack(spacing: 8) {
+                    Text(account.status.label)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(statusColor(account.status))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(statusColor(account.status).opacity(0.12), in: Capsule())
+                    Text("\(templateCount) 个模板")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-            Spacer()
-            Image(systemName: "globe")
-                .font(.caption)
-                .foregroundStyle(.cyan.opacity(0.8))
+
+            Spacer(minLength: 8)
+
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(Formatters.money(revenue))
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.green)
+                    .lineLimit(1)
+                Text("播放 \(Formatters.count(plays))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Image(systemName: "chevron.right")
-                .font(.caption)
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.tertiary)
         }
+        .padding(14)
+        .liquidGlassSurface(cornerRadius: 16)
     }
 
     private func statusColor(_ status: AccountStatus) -> Color {
@@ -143,8 +186,4 @@ struct AccountsView: View {
         case .archived: return .secondary
         }
     }
-}
-
-private struct WebSessionSheet: Identifiable {
-    let id: UUID
 }

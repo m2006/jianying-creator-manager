@@ -8,26 +8,30 @@ struct StatCard: View {
     var tint: Color = .accentColor
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
                 Image(systemName: systemImage)
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(tint)
                 Text(title)
-                    .font(.caption)
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             }
             Text(value)
-                .font(.title2.bold())
-                .minimumScaleFactor(0.7)
+                .font(.title3.bold().monospacedDigit())
+                .minimumScaleFactor(0.65)
                 .lineLimit(1)
+                .foregroundStyle(.primary)
             if let subtitle {
                 Text(subtitle)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard()
+        .padding(14)
+        .liquidGlassSurface(cornerRadius: 16)
     }
 }

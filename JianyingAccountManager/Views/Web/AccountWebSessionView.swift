@@ -177,7 +177,7 @@ struct AccountWebSessionView: View {
             VStack(spacing: 6) {
                 HStack(spacing: 8) {
                     Image(systemName: "qrcode")
-                        .foregroundStyle(.cyan)
+                        .foregroundStyle(Color.accentColor)
                     Text("扫码登录")
                         .font(.title3.weight(.semibold))
                     Text("· \(account.nickname)")
@@ -206,18 +206,19 @@ struct AccountWebSessionView: View {
                 } else if qrStatus == .loading {
                     VStack(spacing: 12) {
                         ProgressView()
+                            .tint(.accentColor)
                         Text("正在获取官方登录二维码…")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Color.black.opacity(0.65))
                     }
                 } else {
                     VStack(spacing: 12) {
                         Image(systemName: qrStatus.icon)
-                            .font(.system(size: 40))
-                            .foregroundStyle(qrStatus.tint)
+                            .font(.system(size: 36))
+                            .foregroundStyle(Color.black.opacity(0.35))
                         Text(qrStatus.text)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Color.black.opacity(0.65))
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 24)
                     }
@@ -258,14 +259,14 @@ struct AccountWebSessionView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .glassCard(cornerRadius: 26)
+        .glassCard(cornerRadius: 20)
         .padding(.horizontal, 16)
     }
 
     private var accountSwitcher: some View {
         HStack(spacing: 10) {
-            Image(systemName: "person.2.crop.square.stack.fill")
-                .foregroundStyle(.cyan)
+            Image(systemName: "person.2.fill")
+                .foregroundStyle(Color.accentColor)
             if usableAccounts.isEmpty {
                 Text("无可用账号")
                     .foregroundStyle(.secondary)

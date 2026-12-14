@@ -34,6 +34,9 @@ final class Account {
     @Relationship(deleteRule: .cascade, inverse: \TrafficRecord.account)
     var traffics: [TrafficRecord] = []
 
+    @Relationship(deleteRule: .cascade, inverse: \TemplateItem.account)
+    var templates: [TemplateItem] = []
+
     var status: AccountStatus {
         get { AccountStatus(rawValue: statusRaw) ?? .active }
         set { statusRaw = newValue.rawValue }

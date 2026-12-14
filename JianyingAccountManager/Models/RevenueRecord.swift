@@ -31,6 +31,7 @@ final class RevenueRecord {
     var createdAt: Date
     var isSample: Bool
     var account: Account?
+    var template: TemplateItem?
 
     var type: RevenueType {
         get { RevenueType(rawValue: typeRaw) ?? .other }
@@ -43,7 +44,8 @@ final class RevenueRecord {
         date: Date,
         note: String = "",
         account: Account? = nil,
-        isSample: Bool = false
+        isSample: Bool = false,
+        template: TemplateItem? = nil
     ) {
         self.uuid = UUID()
         self.amount = amount
@@ -53,5 +55,6 @@ final class RevenueRecord {
         self.createdAt = Date()
         self.isSample = isSample
         self.account = account
+        self.template = template
     }
 }

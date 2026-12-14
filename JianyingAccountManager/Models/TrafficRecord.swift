@@ -14,6 +14,7 @@ final class TrafficRecord {
     var createdAt: Date
     var isSample: Bool
     var account: Account?
+    var template: TemplateItem?
 
     init(
         plays: Int,
@@ -24,7 +25,8 @@ final class TrafficRecord {
         date: Date,
         note: String = "",
         account: Account? = nil,
-        isSample: Bool = false
+        isSample: Bool = false,
+        template: TemplateItem? = nil
     ) {
         self.uuid = UUID()
         self.plays = plays
@@ -37,5 +39,6 @@ final class TrafficRecord {
         self.createdAt = Date()
         self.isSample = isSample
         self.account = account
+        self.template = template
     }
 }

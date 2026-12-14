@@ -206,12 +206,41 @@ final class VisibleTextReader {
           candidates.push({ el: el, score: score });
         }
         candidates.sort(function (a, b) { return b.score - a.score; });
+        function hasQRPattern(canvas) {
+          try {
+            var ctx = canvas.getContext("2d");
+            if (!ctx) return true;
+            var w = canvas.width;
+            var h = canvas.height;
+            if (!w || !h) return false;
+            var stepX = Math.max(1, Math.floor(w / 36));
+            var stepY = Math.max(1, Math.floor(h / 36));
+            var dark = 0;
+            var light = 0;
+            var total = 0;
+            for (var y = 0; y < h; y += stepY) {
+              for (var x = 0; x < w; x += stepX) {
+                var px = ctx.getImageData(x, y, 1, 1).data;
+                if (px[3] < 20) continue;
+                var lum = 0.299 * px[0] + 0.587 * px[1] + 0.114 * px[2];
+                if (lum < 110) dark++;
+                else if (lum > 200) light++;
+                total++;
+              }
+            }
+            if (total < 10) return false;
+            return dark / total > 0.05 && light / total > 0.05;
+          } catch (e) {
+            return true;
+          }
+        }
         for (var j = 0; j < candidates.length; j++) {
           var el = candidates[j].el;
           var dataUrl = null;
           var src = null;
           try {
             if (el.tagName === "CANVAS") {
+              if (!hasQRPattern(el)) continue;
               dataUrl = el.toDataURL("image/png");
             } else if (el.tagName === "IMG") {
               src = el.currentSrc || el.src || null;
@@ -223,6 +252,7 @@ final class VisibleTextReader {
                 c.height = h;
                 var ctx = c.getContext("2d");
                 ctx.drawImage(el, 0, 0, w, h);
+                if (!hasQRPattern(c)) continue;
                 try { dataUrl = c.toDataURL("image/png"); } catch (err) { dataUrl = null; }
               }
               if (!dataUrl && src && src.indexOf("data:image") === 0) dataUrl = src;

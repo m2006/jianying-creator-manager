@@ -6,6 +6,7 @@ struct JianyingAccountManagerApp: App {
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
             Account.self,
+            TemplateItem.self,
             RevenueRecord.self,
             TrafficRecord.self
         ])

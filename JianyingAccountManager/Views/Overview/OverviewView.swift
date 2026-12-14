@@ -5,11 +5,20 @@ import Charts
 struct OverviewView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Account.nickname) private var accounts: [Account]
+    @Query(sort: \TemplateItem.name) private var templates: [TemplateItem]
     @Query(sort: \RevenueRecord.date, order: .reverse) private var revenues: [RevenueRecord]
     @Query(sort: \TrafficRecord.date, order: .reverse) private var traffics: [TrafficRecord]
 
     @State private var range: DateRangePreset = .month
+    @State private var trendMetric: TrendMetric = .revenue
     @State private var showingSettings = false
+    @State private var showingLogin = false
+
+    private enum TrendMetric: String, CaseIterable, Identifiable {
+        case revenue = "收益"
+        case plays = "播放"
+        var id: String { rawValue }
+    }
 
     private var interval: DateInterval { range.interval() }
 
@@ -29,29 +38,67 @@ struct OverviewView: View {
         filteredTraffics.reduce(0) { $0 + $1.plays }
     }
 
-    private var activeCount: Int {
-        accounts.filter { $0.status == .active }.count
+    private var totalFollowers: Int {
+        filteredTraffics.reduce(0) { $0 + $1.followersDelta }
     }
 
-    private var revenueByAccount: [(Account, Double)] {
-        let active = accounts.filter { $0.status != .archived }
-        return active.map { account in
-            let sum = filteredRevenues
+    private var totalLikes: Int {
+        filteredTraffics.reduce(0) { $0 + $1.likes }
+    }
+
+    private var activeAccounts: [Account] {
+        accounts.filter { $0.status != .archived }
+    }
+
+    private var visibleTemplates: [TemplateItem] {
+        templates.filter { $0.account?.status != .archived }
+    }
+
+    private var accountStats: [(account: Account, revenue: Double, plays: Int)] {
+        activeAccounts.map { account in
+            let revenue = filteredRevenues
                 .filter { $0.account?.uuid == account.uuid }
                 .reduce(0.0) { $0 + $1.amount }
-            return (account, sum)
+            let plays = filteredTraffics
+                .filter { $0.account?.uuid == account.uuid }
+                .reduce(0) { $0 + $1.plays }
+            return (account, revenue, plays)
         }
-        .sorted { $0.1 > $1.1 }
+        .sorted { $0.revenue > $1.revenue }
     }
 
-    private var playsByDay: [(Date, Int)] {
-        let cal = Calendar.current
-        var map: [Date: Int] = [:]
-        for t in filteredTraffics {
-            let day = cal.startOfDay(for: t.date)
-            map[day, default: 0] += t.plays
+    private var templateStats: [(template: TemplateItem, revenue: Double, plays: Int)] {
+        visibleTemplates.map { template in
+            let revenue = filteredRevenues
+                .filter { $0.template?.uuid == template.uuid }
+                .reduce(0.0) { $0 + $1.amount }
+            let plays = filteredTraffics
+                .filter { $0.template?.uuid == template.uuid }
+                .reduce(0) { $0 + $1.plays }
+            return (template, revenue, plays)
         }
-        return map.keys.sorted().map { ($0, map[$0] ?? 0) }
+        .filter { $0.revenue > 0 || $0.plays > 0 }
+        .sorted {
+            if $0.revenue == $1.revenue { return $0.plays > $1.plays }
+            return $0.revenue > $1.revenue
+        }
+    }
+
+    private var trendPoints: [(date: Date, value: Double)] {
+        let calendar = Calendar.current
+        if trendMetric == .revenue {
+            var map: [Date: Double] = [:]
+            for r in filteredRevenues {
+                map[calendar.startOfDay(for: r.date), default: 0] += r.amount
+            }
+            return map.keys.sorted().map { ($0, map[$0] ?? 0) }
+        } else {
+            var map: [Date: Int] = [:]
+            for t in filteredTraffics {
+                map[calendar.startOfDay(for: t.date), default: 0] += t.plays
+            }
+            return map.keys.sorted().map { ($0, Double(map[$0] ?? 0)) }
+        }
     }
 
     var body: some View {
@@ -60,83 +107,64 @@ struct OverviewView: View {
                 GlassBackground()
                 ScrollView {
                     VStack(spacing: 16) {
-                        sampleBanner
-                        Picker("时间范围", selection: $range) {
-                            ForEach(DateRangePreset.allCases) { preset in
-                                Text(preset.label).tag(preset)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-
-                        LiquidGlassCluster(spacing: 12) {
-                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                                StatCard(
-                                    title: "收益合计",
-                                    value: Formatters.money(totalRevenue),
-                                    subtitle: range.label + " · 本地记录",
-                                    systemImage: "yensign.circle.fill",
-                                    tint: .green
-                                )
-                                StatCard(
-                                    title: "播放合计",
-                                    value: Formatters.count(totalPlays),
-                                    subtitle: range.label + " · 本地记录",
-                                    systemImage: "play.circle.fill",
-                                    tint: .cyan
-                                )
-                                StatCard(
-                                    title: "运营中账号",
-                                    value: "\(activeCount)",
-                                    subtitle: "共 \(accounts.count) 个",
-                                    systemImage: "person.2.fill",
-                                    tint: .purple
-                                )
-                                StatCard(
-                                    title: "收益条数",
-                                    value: "\(filteredRevenues.count)",
-                                    subtitle: "本区间记录",
-                                    systemImage: "list.bullet.rectangle",
-                                    tint: .orange
-                                )
-                            }
+                        if accounts.contains(where: \.isSample) {
+                            sampleBanner
                         }
 
-                        if !playsByDay.isEmpty {
-                            chartSection
+                        rangePicker
+
+                        summaryGrid
+
+                        trendCard
+
+                        if !accountStats.isEmpty {
+                            accountRankCard
                         }
 
-                        if !revenueByAccount.isEmpty {
-                            rankSection
+                        if !templateStats.isEmpty {
+                            templateRankCard
                         }
 
                         if accounts.isEmpty {
                             EmptyStateView(
                                 title: "还没有账号",
                                 systemImage: "person.crop.circle.badge.plus",
-                                message: "先到「账号」页添加剪映模板创作者账号，再到「扫码登录」页用剪映 / 抖音 App 扫码登录，官方页面上的收益和流量会自动记到图表。"
+                                message: "先到「账号」页添加账号并扫码登录，数据会自动汇总到这里。",
+                                actionTitle: "扫码登录",
+                                action: { showingLogin = true }
                             )
-                            .frame(minHeight: 200)
+                            .frame(minHeight: 220)
                             .glassCard()
                         }
                     }
-                    .padding()
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                     .padding(.bottom, 24)
                 }
             }
-            .navigationTitle("总览")
+            .navigationTitle("数据概览")
+            .navigationBarTitleDisplayMode(.large)
             .compatibleGlassToolbar()
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showingLogin = true
+                    } label: {
+                        Label("扫码登录", systemImage: "qrcode")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingSettings = true
                     } label: {
-                        Image(systemName: "gearshape.fill")
+                        Image(systemName: "gearshape")
                     }
                     .accessibilityLabel("设置")
                 }
             }
-            .sheet(isPresented: $showingSettings) {
-                SettingsView()
+            .sheet(isPresented: $showingSettings) { SettingsView() }
+            .sheet(isPresented: $showingLogin) {
+                AccountWebSessionView(startAtLogin: true)
             }
             .onAppear {
                 SampleDataSeeder.seedIfNeeded(context: modelContext)
@@ -144,68 +172,166 @@ struct OverviewView: View {
         }
     }
 
-    @ViewBuilder
-    private var sampleBanner: some View {
-        if accounts.contains(where: \.isSample) {
-            HStack(spacing: 8) {
-                Image(systemName: "info.circle.fill")
-                Text("当前含【示例】数据，可在「设置」清除。在「扫码登录」用剪映 / 抖音 App 扫码登录后，官方页面上的收益和流量会自动记到本地图表。")
-                    .font(.caption)
+    private var rangePicker: some View {
+        Picker("时间范围", selection: $range) {
+            ForEach(DateRangePreset.allCases) { preset in
+                Text(preset.label).tag(preset)
             }
-            .foregroundStyle(.orange)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .liquidGlassSurface(cornerRadius: 14)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private var summaryGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            StatCard(
+                title: "收益",
+                value: Formatters.money(totalRevenue),
+                subtitle: "\(range.label) · \(filteredRevenues.count) 条记录",
+                systemImage: "yensign.circle.fill",
+                tint: .green
+            )
+            StatCard(
+                title: "播放",
+                value: Formatters.count(totalPlays),
+                subtitle: "\(range.label) · \(filteredTraffics.count) 条记录",
+                systemImage: "play.circle.fill",
+                tint: .accentColor
+            )
+            StatCard(
+                title: "点赞",
+                value: Formatters.count(totalLikes),
+                subtitle: "互动合计",
+                systemImage: "heart.fill",
+                tint: .pink
+            )
+            StatCard(
+                title: "粉丝净增",
+                value: totalFollowers >= 0 ? "+\(Formatters.count(totalFollowers))" : "-\(Formatters.count(abs(totalFollowers)))",
+                subtitle: "\(activeAccounts.count) 个运营中账号",
+                systemImage: "person.badge.plus",
+                tint: .orange
+            )
         }
     }
 
-    private var chartSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("播放趋势")
-                .font(.headline)
-            Chart(playsByDay, id: \.0) { item in
-                LineMark(
-                    x: .value("日期", item.0),
-                    y: .value("播放", item.1)
-                )
-                .interpolationMethod(.catmullRom)
-                .foregroundStyle(Color.cyan)
-                AreaMark(
-                    x: .value("日期", item.0),
-                    y: .value("播放", item.1)
-                )
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [Color.cyan.opacity(0.28), Color.cyan.opacity(0.02)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+    private var trendCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("趋势")
+                    .font(.headline)
+                Spacer()
+                Picker("指标", selection: $trendMetric) {
+                    ForEach(TrendMetric.allCases) { metric in
+                        Text(metric.rawValue).tag(metric)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 140)
             }
-            .frame(height: 180)
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 5)) { _ in
-                    AxisGridLine()
-                    AxisValueLabel(format: .dateTime.month().day())
+
+            if trendPoints.isEmpty {
+                Text("当前区间暂无\(trendMetric.rawValue)数据")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 150)
+            } else {
+                Chart(trendPoints, id: \.date) { point in
+                    AreaMark(
+                        x: .value("日期", point.date),
+                        y: .value(trendMetric.rawValue, point.value)
+                    )
+                    .interpolationMethod(.catmullRom)
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [Color.accentColor.opacity(0.25), Color.accentColor.opacity(0.02)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    LineMark(
+                        x: .value("日期", point.date),
+                        y: .value(trendMetric.rawValue, point.value)
+                    )
+                    .interpolationMethod(.catmullRom)
+                    .foregroundStyle(Color.accentColor)
+                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                }
+                .frame(height: 170)
+                .chartYAxis {
+                    AxisMarks(position: .leading) { _ in
+                        AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
+                        AxisValueLabel()
+                    }
+                }
+                .chartXAxis {
+                    AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                        AxisGridLine().foregroundStyle(Color.clear)
+                        AxisValueLabel(format: .dateTime.month().day())
+                    }
                 }
             }
         }
         .glassCard()
     }
 
-    private var rankSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("账号收益排行")
+    private var accountRankCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("账号表现")
                 .font(.headline)
-            ForEach(Array(revenueByAccount.prefix(8).enumerated()), id: \.element.0.uuid) { index, item in
+            ForEach(Array(accountStats.prefix(6).enumerated()), id: \.element.account.uuid) { index, item in
                 RankRow(
                     rank: index + 1,
-                    title: item.0.nickname,
-                    value: Formatters.money(item.1),
-                    badge: item.0.isSample ? "示例 · \(item.0.groupName)" : item.0.groupName
+                    title: item.account.nickname,
+                    value: Formatters.money(item.revenue),
+                    subtitle: "播放 \(Formatters.count(item.plays)) · \(item.account.templates.count) 个模板",
+                    badge: item.account.isSample ? "示例 · \(item.account.groupName)" : item.account.groupName
                 )
+                if index < min(accountStats.count, 6) - 1 {
+                    Divider().opacity(0.4)
+                }
             }
         }
         .glassCard()
+    }
+
+    private var templateRankCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("模板表现")
+                    .font(.headline)
+                Spacer()
+                Text("按收益排序")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(Array(templateStats.prefix(6).enumerated()), id: \.element.template.uuid) { index, item in
+                RankRow(
+                    rank: index + 1,
+                    title: item.template.name,
+                    value: Formatters.money(item.revenue),
+                    subtitle: "\(item.template.account?.nickname ?? "未关联") · 播放 \(Formatters.count(item.plays))"
+                )
+                if index < min(templateStats.count, 6) - 1 {
+                    Divider().opacity(0.4)
+                }
+            }
+        }
+        .glassCard()
+    }
+
+    private var sampleBanner: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "info.circle.fill")
+                .foregroundStyle(.orange)
+            Text("当前包含示例数据，可在设置中清除。所有数据均保存在本机。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.orange.opacity(0.10))
+        )
     }
 }
